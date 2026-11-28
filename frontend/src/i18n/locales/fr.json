@@ -150,7 +150,7 @@
     "nameRequired": "Erreur : saisissez le nom du fournisseur.",
     "hints": "Indices facultatifs",
     "hintsHelp": "Les indices modifient seulement l’ordre des candidats ; ils n’en excluent jamais.",
-    "websiteHelp": "Si vous la connaissez. L’assistant vérifie que le site répond.",
+    "websiteHelp": "Si vous le connaissez. L’assistant vérifie que le site répond.",
     "countryNone": "Non précisé",
     "sectorPlaceholder": "par exemple : automatisation industrielle",
     "submit": "Rechercher le fournisseur",
