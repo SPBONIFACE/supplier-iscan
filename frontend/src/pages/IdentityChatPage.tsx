@@ -34,7 +34,8 @@ export function IdentityChatPage() {
   const [others, setOthers] = useState<IdentityCandidate[] | null>(null);
   const [selected, setSelected] = useState<IdentityCandidate | null>(null);
   const [websiteMode, setWebsiteMode] = useState(false);
-  const [website, setWebsite] = useState("");
+  // null: the field shows the buyer's website hint (#229) until the buyer types in it.
+  const [website, setWebsite] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [startedIdentity, setStartedIdentity] = useState<string | null>(null);
@@ -111,6 +112,7 @@ export function IdentityChatPage() {
     (websiteMode || registriesDown || last?.kind === "website_rejected");
   const ready = turns[0]?.kind === "disclosure";
   const rejection = last?.kind === "website_rejected" ? last.text : null;
+  const websiteValue = website ?? current.hints.website ?? "";
   const hints = [
     current.hints.sector ? t("chat.hintSector", { value: current.hints.sector }) : null,
     current.hints.country
@@ -144,7 +146,7 @@ export function IdentityChatPage() {
     setOthers(null);
     setSelected(null);
     setWebsiteMode(false);
-    setWebsite("");
+    setWebsite(null);
     setTick((n) => n + 1);
   }
 
@@ -176,7 +178,7 @@ export function IdentityChatPage() {
 
   async function onWebsite(event: FormEvent) {
     event.preventDefault();
-    const value = website.trim();
+    const value = websiteValue.trim();
     if (!value) return;
     await run("website", async () => {
       const result = await api.submitIdentityWebsite(current.id, value);
@@ -331,7 +333,7 @@ export function IdentityChatPage() {
                       <form className="form" noValidate onSubmit={onWebsite}>
                         <FormField
                           label={t("chat.websiteLabel")}
-                          value={website}
+                          value={websiteValue}
                           onChange={(event) => setWebsite(event.target.value)}
                           error={rejection ? `${t("common.errorPrefix")} ${rejection}` : null}
                           help={t("chat.websiteHelp")}
