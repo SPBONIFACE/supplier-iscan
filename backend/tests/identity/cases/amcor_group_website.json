@@ -1,0 +1,66 @@
+{
+  "id": "amcor-group-website",
+  "description": "#229, the prod case of 28 Nov 2026: the buyer gives the website of the entity's group. The confirmed subsidiary has no website of its own; the hint becomes the group's website and the group the parent.",
+  "recorded": "Registry answers, the hint check and model outputs are recorded by hand from the prod case. This proves the plumbing (hint check, website fill, group test, storage) and says nothing about the quality of a real model. To be loaded by the #22 harness.",
+  "language": "fr",
+  "input": {
+    "name": "AMCOR",
+    "hints": {"website": "amcor.com", "country": "FR", "sector": "Fournisseur de films flexibles"}
+  },
+  "website_check": {"host": "amcor.com", "status": 200, "text": "Amcor"},
+  "registry": {
+    "rank": true,
+    "candidates": [
+      {
+        "name": "Amcor Flexibles Sarrebourg SAS",
+        "legal_name": "Amcor Flexibles Sarrebourg SAS",
+        "description": "Flexible packaging plant",
+        "website": null,
+        "country": "FR",
+        "country_name": "France",
+        "industries": [],
+        "legal_form": "SAS",
+        "lei": null,
+        "wikidata_id": "Q2001",
+        "registries": ["wikidata"]
+      },
+      {
+        "name": "Amcor",
+        "legal_name": "Amcor",
+        "description": "Packaging company",
+        "website": "https://www.amcor.com",
+        "country": "CH",
+        "country_name": "Switzerland",
+        "industries": ["Packaging"],
+        "legal_form": null,
+        "lei": null,
+        "wikidata_id": "Q2002",
+        "registries": ["wikidata"]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "create",
+      "model_output": {"candidate_id": "wd:Q2001", "confidence": 0.8, "question_to_user": "S’agit-il d’Amcor Flexibles Sarrebourg SAS ?"},
+      "expect": {
+        "first_turn_kind": "disclosure",
+        "last_turn_kind": "proposal",
+        "proposed": "Amcor Flexibles Sarrebourg SAS",
+        "last_turn_contains": "Fait partie du groupe : Amcor, CH"
+      }
+    },
+    {
+      "op": "confirm",
+      "candidate_id": "wd:Q2001",
+      "expect": {
+        "status": 200,
+        "legal_name": "Amcor Flexibles Sarrebourg SAS",
+        "natural_person": false,
+        "website": null,
+        "group_name": "Amcor",
+        "group_website": "https://amcor.com/"
+      }
+    }
+  ]
+}

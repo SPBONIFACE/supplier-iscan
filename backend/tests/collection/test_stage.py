@@ -144,6 +144,35 @@ def test_the_stage_does_not_flag_a_run_whose_site_names_the_supplier(engine: Eng
     assert get_run(engine, run_id).identity_to_verify is False
 
 
+def test_the_stage_crawls_the_groups_website_of_an_entity_without_one(engine: Engine) -> None:
+    """#229: the identity has no website; its parent group's website is crawled in its place."""
+    organisation_id = create_organisation(engine)
+    run_id = create_run(engine, organisation_id, legal_name="Acme Flexibles Sarrebourg SAS")
+    with Session(engine) as db:
+        run = db.get(ProfileRun, run_id)
+        assert run is not None
+        db.execute(
+            update(SupplierIdentity)
+            .where(SupplierIdentity.id == run.identity_id)
+            .values(website=None, group_name="Acme", group_website=f"https://{HOST}/")
+        )
+        db.commit()
+    site = MockSite({(HOST, "/"): html("<h1>Acme, global packaging</h1>")})
+    stage = make_collection_stage(
+        CONTACT,
+        LIMITS,
+        client_factory=lambda **kw: build_client(
+            CONTACT, resolver=RESOLVER, inner_transport=site.transport, **kw
+        ),
+    )
+
+    assert stage(context(engine, run_id, organisation_id)) is None
+
+    with Session(engine) as db:
+        assert {s.url for s in db.scalars(select(Source))} == {f"https://{HOST}/"}
+    assert get_run(engine, run_id).identity_to_verify is True
+
+
 def make_run_sources(engine: Engine, owner: OwnerOrganisation) -> OwnedResource:
     run_id = create_run(engine, owner.id, enqueue=False)
     store_source(
