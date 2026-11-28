@@ -6,6 +6,9 @@ INSTANCE_MODE: "hosted"
 # Per-run cost budget (EUR, owner decision 28 Nov 2026; the costliest dev run so far was about
 # EUR 1.20). The owner's decision; change it here, in a pull request.
 RUN_BUDGET_EUR: "1.5"
+# Monthly AI and search spend cap of the whole instance (EUR, owner decision 28 Nov 2026, as dev). Past
+# it, new runs are refused with the reason shown; a run in progress finishes, a paused run cannot be resumed.
+MONTHLY_SPEND_CAP_EUR: "20"
 # Ceilings per run (issue #52, from #103).
 COLLECT_MAX_REQUESTS: "200"
 COLLECT_MAX_DOMAINS: "25"
