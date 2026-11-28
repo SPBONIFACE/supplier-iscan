@@ -35,6 +35,8 @@ from app.identity.candidates import (
     entry_from_registry,
     entry_from_web,
     entry_from_website,
+    fill_website_hint,
+    group_for,
     unique_active_lei,
     with_hints,
 )
@@ -105,11 +107,12 @@ def _public(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def hint_url(raw: str) -> str:
-    """A member-given address as a ranking hint, through the guard of #15.
+    """A member-given address as a website hint, through the guard of #15.
 
-    The chat never fetches such an address (only `use_website` does, and the guarded transport
-    vets it again at connection time); still, an address the guard would refuse is not kept: a
-    private, loopback or link-local IP literal, or a local name. Raises `FetchError`.
+    The chat fetches such an address only through the guarded website check (`_check_hint`,
+    `use_website`; the guarded transport vets it again at connection time); still, an address the
+    guard would refuse is not kept: a private, loopback or link-local IP literal, or a local name.
+    Raises `FetchError`.
     """
     url = normalise_url(raw, assume_https=True)
     host = url.host.strip("[]").lower()
@@ -131,6 +134,17 @@ def links_in(text: str) -> list[str]:
 # Key of `IdentitySession.hints` where the check of the buyer's website hint is kept (never in a
 # response): {hint, final_url, domain}, final_url None when the website did not respond.
 WEBSITE_CHECKED = "website_checked"
+
+
+def checked_hint(session: IdentitySession) -> str | None:
+    """The address of the buyer's website hint once checked (#229): the check's final address, or
+    None when there is no hint, it was not checked yet, or it did not respond. No request."""
+    hint = session.hints.get("website")
+    known = session.hints.get(WEBSITE_CHECKED)
+    if not hint or not (isinstance(known, dict) and known.get("hint") == hint):
+        return None
+    final_url = known.get("final_url")
+    return str(final_url) if final_url else None
 
 
 # Key of `IdentitySession.hints` where the identity web search is kept (never in a response):
@@ -226,8 +240,14 @@ class IdentityAgent:
     # --- registry search ---------------------------------------------------------------------
 
     def _search(
-        self, session: IdentitySession, name: str, hints: dict[str, Any]
+        self,
+        session: IdentitySession,
+        name: str,
+        hints: dict[str, Any],
+        turns: list[dict[str, Any]],
     ) -> RegistrySearchResult:
+        """The registry search, then the buyer's website hint checked and filled in (#229): after
+        the ranking, so the list and the order of the candidates never depend on it."""
         query = RegistrySearchQuery(
             name=name[:MAX_NAME_LENGTH],
             website_hint=(hints.get("website") or None) and hints["website"][:MAX_HINT_LENGTH],
@@ -244,7 +264,38 @@ class IdentityAgent:
             "gleif": "unreachable" if "gleif" in failed else "ok",
             "wikidata": "unreachable" if "wikidata" in failed else "ok",
         }
+        self._check_hint(session, turns)
+        self._fill_hint(session)
         return result
+
+    def _check_hint(self, session: IdentitySession, turns: list[dict[str, Any]]) -> str | None:
+        """The buyer's website hint, checked once per address by the guarded client (a domain
+        that forbids automated collection is not requested); the outcome is kept in the session,
+        a failure is said once, with its reason. The checked address, or None."""
+        hint = session.hints.get("website")
+        if not hint:
+            return None
+        known = session.hints.get(WEBSITE_CHECKED)
+        if not (isinstance(known, dict) and known.get("hint") == hint):
+            result = _guarded_website_check(hint, self._services.http)
+            reachable = result.status == "reachable" and result.final_url and result.final_domain
+            known = {
+                "hint": hint,
+                "final_url": result.final_url if reachable else None,
+                "domain": result.final_domain if reachable else None,
+            }
+            session.hints = {**session.hints, WEBSITE_CHECKED: known}
+            if not reachable:
+                reason = result.reason or ""
+                text = message("website_hint_rejected", session.ui_language, reason=reason)
+                turns.append(new_turn("assistant", "notice", text))
+        return checked_hint(session)
+
+    @staticmethod
+    def _fill_hint(session: IdentitySession) -> None:
+        """Every candidate without a website shows the checked hint, as given by the buyer, except
+        one whose group the hint belongs to (#229). No request: the check is already made."""
+        session.candidates = fill_website_hint(session.candidates, checked_hint(session))
 
     def _registry_notices(self, session: IdentitySession) -> list[dict[str, Any]]:
         language = session.ui_language
@@ -346,10 +397,22 @@ class IdentityAgent:
         so the buyer can choose it."""
         parent = self.parent_of(session, chosen)
         if parent is None:
-            return None
+            # The buyer's website belongs to the group of a candidate without a website (#229):
+            # the group is a company of the session, shown as a GLEIF parent would be.
+            company = group_for(chosen, session.candidates, checked_hint(session))
+            if company is None:
+                return None
+            text = message(
+                "group_line",
+                session.ui_language,
+                name=_public(company)["legal_name"],
+                place=_public(company).get("country") or "",
+            )
+            return text.removesuffix(", ")
         entry = entry_from_registry(parent.candidate)
         if all(_public(known)["id"] != _public(entry)["id"] for known in session.candidates):
             session.candidates = [*session.candidates, entry]
+            self._fill_hint(session)  # the parent may be the group the hint belongs to
         return message(
             "group_line", session.ui_language, name=parent.legal_name, place=parent.place()
         )
@@ -380,7 +443,7 @@ class IdentityAgent:
             session.hints = {**session.hints, STATED_COUNTRY: wanted_country}
         if wanted_name and wanted_name.casefold() != session.name.casefold():
             hints = {**session.hints, "country": wanted_country or session.hints.get("country")}
-            self._search(session, wanted_name, hints)
+            self._search(session, wanted_name, hints, turns)
             searched = wanted_name
             turns.extend(self._registry_notices(session))
             question = None  # the model's question was about the previous candidates
@@ -431,6 +494,10 @@ class IdentityAgent:
         group_line = self._group_line(session, chosen)
         if group_line:
             text = f"{text}\n{group_line}"
+        # The candidate as the session now holds it: the hint's fill may have changed (#229).
+        chosen = next(
+            (e for e in session.candidates if _public(e)["id"] == _public(chosen)["id"]), chosen
+        )
         turns.append(new_turn("assistant", "proposal", text, _public(chosen)))
 
     @staticmethod
@@ -444,25 +511,9 @@ class IdentityAgent:
         """The website the buyer gave, as a candidate, once the guarded client has checked that it
         responds (as "None of these, enter the website" does). Checked once per address: the
         outcome is kept in the session; a failure is said once, with its reason."""
-        hint = session.hints.get("website")
-        if not hint:
+        if self._check_hint(session, turns) is None:
             return None
-        known = session.hints.get(WEBSITE_CHECKED)
-        if not (isinstance(known, dict) and known.get("hint") == hint):
-            result = _guarded_website_check(hint, self._services.http)
-            reachable = result.status == "reachable" and result.final_url and result.final_domain
-            known = {
-                "hint": hint,
-                "final_url": result.final_url if reachable else None,
-                "domain": result.final_domain if reachable else None,
-            }
-            session.hints = {**session.hints, WEBSITE_CHECKED: known}
-            if not reachable:
-                reason = result.reason or ""
-                text = message("website_hint_rejected", session.ui_language, reason=reason)
-                turns.append(new_turn("assistant", "notice", text))
-        if not known.get("final_url"):
-            return None
+        known = session.hints[WEBSITE_CHECKED]
         entry = with_hints(
             entry_from_website(session.name, known["final_url"], known["domain"]),
             self._wanted_country(session),
@@ -550,7 +601,7 @@ class IdentityAgent:
     def start(self, session: IdentitySession) -> None:
         """First turns of a new session: disclosure, registry notices, first proposal."""
         turns = [new_turn("assistant", "disclosure", disclosure_text(session.ui_language))]
-        self._search(session, session.name, session.hints)
+        self._search(session, session.name, session.hints, turns)
         turns.extend(self._registry_notices(session))
         self._propose(session, turns)
         session.transcript = [*session.transcript, *turns]
@@ -575,7 +626,7 @@ class IdentityAgent:
         if hints_changed or not session.candidates:
             # New hints re-rank (the registry answers are cached by name, hints never reach the
             # cache); with no candidate at all, searching again is the only way forward.
-            self._search(session, session.name, session.hints)
+            self._search(session, session.name, session.hints, proposal_turns)
             proposal_turns.extend(self._registry_notices(session))
         self._propose(session, proposal_turns)
         session.transcript = [*session.transcript, *proposal_turns]

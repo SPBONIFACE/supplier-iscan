@@ -391,8 +391,11 @@ def test_a_link_in_a_correction_goes_through_the_guard(engine: Engine, settings:
         None,
         "https://acme.example/about",
     ]
-    # Nothing was fetched by the chat: a link only ranks.
-    assert harness.site.seen == []
+    # The new hint is checked once, through the guarded client (#229); the link-local address
+    # never reaches the network.
+    assert [(seen.host_header, seen.url) for seen in harness.site.seen] == [
+        ("acme.example", "https://93.184.215.14/about")
+    ]
     assert after["turns"][-1]["candidate"]["id"] == ACME_ID
 
 
