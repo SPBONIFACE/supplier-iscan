@@ -122,7 +122,7 @@ def test_the_three_extraction_cases_and_the_shipped_cases_are_loaded() -> None:
         "edge-accents-cjk-injection",
         "sister-company-page",
     ]
-    assert len(cases.identity) == 3 and len(cases.retrieval) == 2
+    assert len(cases.identity) == 4 and len(cases.retrieval) == 2  # #229 added the Amcor case
     assert [case.id for case in cases.assessment] == [
         "happy-swot-and-gap",
         "happy-recommendations-first-evaluation",
@@ -156,19 +156,19 @@ def _fake_with(adapter: FakeStructuringAdapter, backend: Backend) -> None:
 def test_a_provider_error_marks_the_case_and_the_others_continue() -> None:
     backend = fake_backend()
     error = ProviderCallError(provider="google", config_id="fake", kind="timeout")
-    _fake_with(FakeStructuringAdapter([error] * 10), backend)
+    _fake_with(FakeStructuringAdapter([error] * 20), backend)
     report = _run(backend=backend)
     identity = next(area for area in report.areas if area.area == "identity")
     extraction = next(area for area in report.areas if area.area == "extraction")
     retrieval = next(area for area in report.areas if area.area == "retrieval")
-    assert [case.status for case in identity.cases] == ["error"] * 3
+    assert [case.status for case in identity.cases] == ["error"] * 4
     assert [case.status for case in extraction.cases] == ["error"] * 4
     # Retrieval uses no structuring answer: it still ran.
     # Assessment: the eight cases that call the model fail; the natural-person case and the fit
     # case with no criteria call none.
     assessment = next(area for area in report.areas if area.area == "assessment")
     assert assessment.errors == 8
-    assert retrieval.errors == 0 and report.errors == 15
+    assert retrieval.errors == 0 and report.errors == 16
     assert "ERROR" in to_markdown(report)
 
 
