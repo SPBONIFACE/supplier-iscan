@@ -149,7 +149,7 @@
     "nameHelp": "The company's usual or legal name, in any script.",
     "nameRequired": "Error: enter the supplier's name.",
     "hints": "Optional hints",
-    "hintsHelp": "Hints change the order of the candidates only; they never exclude one.",
+    "hintsHelp": "Hints change the order of the candidates, never exclude one. A website you give is kept when the company you confirm has none.",
     "websiteHelp": "If you know it. The assistant checks that the site responds.",
     "countryNone": "Not specified",
     "sectorPlaceholder": "for example: industrial automation",
