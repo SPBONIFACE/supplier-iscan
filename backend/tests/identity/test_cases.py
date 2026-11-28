@@ -34,7 +34,7 @@ def _registries(case: dict[str, Any]) -> FakeRegistries:
 
 
 def _website_pages(case: dict[str, Any]) -> dict[tuple[str, str], httpx2.Response] | None:
-    """The recorded answer of the buyer's website to the hint check (#229), when the case has one."""
+    """The recorded answer of the buyer's website to the hint check (#229), if the case has one."""
     check = case.get("website_check")
     if not check:
         return None
