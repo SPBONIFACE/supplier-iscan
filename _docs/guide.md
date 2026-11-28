@@ -241,9 +241,9 @@ the worker and telemetry is in [`_docs/operations/cloud-run-sizing.md`](../_docs
 
 ### Cost guardrails (hosted instance)
 
-- **Per run:** `RUN_BUDGET_EUR` caps the AI and search cost of one run (dev: 2).
+- **Per run:** `RUN_BUDGET_EUR` caps the AI and search cost of one run (dev and prod: 1.5).
 - **Per worker execution:** the worker job stops after one hour at most (`--task-timeout 3600`, #200).
-- **Per month, whole instance:** `MONTHLY_SPEND_CAP_EUR` (dev: 20). Past it, new runs are refused with the reason
+- **Per month, whole instance:** `MONTHLY_SPEND_CAP_EUR` (dev and prod: 20). Past it, new runs are refused with the reason
   shown; a run in progress finishes, but a paused run cannot be resumed.
 - **Per organisation:** set a profile quota when you create an organisation (none set means
   unlimited). For a prospect's trial, use **3**

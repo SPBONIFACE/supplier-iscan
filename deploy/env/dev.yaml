@@ -3,8 +3,9 @@
 # referenced by name from Google Secret Manager by deploy/deploy.sh and never appear in a file.
 # Values set per deployment from GitHub environment variables: CRAWLER_CONTACT_URL, CORS_ALLOWED_ORIGINS.
 INSTANCE_MODE: "hosted"
-# Per-run cost budget (EUR). Low in dev: a test run cannot cost much.
-RUN_BUDGET_EUR: "2"
+# Per-run cost budget (EUR, owner decision 28 Nov 2026: same as prod; the costliest dev run so far
+# was about EUR 1.20).
+RUN_BUDGET_EUR: "1.5"
 # Monthly AI and search spend cap of the whole instance (EUR, owner decision 21 Nov 2026). Past it,
 # new runs are refused with the reason shown; a run in progress finishes, a paused run cannot be resumed.
 MONTHLY_SPEND_CAP_EUR: "20"
