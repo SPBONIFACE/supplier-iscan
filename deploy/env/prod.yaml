@@ -3,8 +3,9 @@
 # referenced by name from Google Secret Manager by deploy/deploy.sh and never appear in a file.
 # Values set per deployment from GitHub environment variables: CRAWLER_CONTACT_URL, CORS_ALLOWED_ORIGINS.
 INSTANCE_MODE: "hosted"
-# Per-run cost budget (EUR). The owner's decision; change it here, in a pull request.
-RUN_BUDGET_EUR: "5"
+# Per-run cost budget (EUR, owner decision 28 Nov 2026; the costliest dev run so far was about
+# EUR 1.20). The owner's decision; change it here, in a pull request.
+RUN_BUDGET_EUR: "1.5"
 # Ceilings per run (issue #52, from #103).
 COLLECT_MAX_REQUESTS: "200"
 COLLECT_MAX_DOMAINS: "25"
