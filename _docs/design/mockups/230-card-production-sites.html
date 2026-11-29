@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier card · production sites as a list (#230) · Supplier iScan mock-up</title>
+<!-- Mock-up only: fonts from Google Fonts so the file opens without a build step. The app would self-host them.
+     Look adapted from the MIT-licensed astro-theme-tearsheet (ondelva): colours, Piazzolla body, Barlow Semi Condensed headings,
+     rules not cards, notes at the end. Data: a fictional supplier; every name, figure and source is invented. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700;800&family=Piazzolla:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f8f6, #121614);
+  --surface: light-dark(#eceeeb, #1b211e);
+  --ink: light-dark(#15191c, #e7ebe8);
+  --muted: light-dark(#545d64, #9ba6a1);
+  --rule: light-dark(#c9cfcc, #343d39);
+  --green: light-dark(#1f5c48, #7cc3a5);
+  --green-hover: light-dark(#164536, #a3d8c0);
+  --on-green: light-dark(#ffffff, #121614);
+  --missing: light-dark(#8a3324, #e59a8a);
+  --body: 'Piazzolla', Georgia, serif;
+  --head: 'Barlow Semi Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --wide: 72rem;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 1.0625rem; line-height: 1.55; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+h1, h2, h3, p, dl, dd, ul, ol, figure { margin: 0; }
+h1, h2, h3 { font-family: var(--head); text-wrap: balance; }
+a { color: inherit; text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+a:hover { color: var(--green); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* mock-up chrome, not part of the product */
+.mock { padding: .5rem 1rem; background: var(--ink); color: var(--bg); font: 500 .875rem/1.4 var(--head); display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.mock a { color: var(--bg); }
+.mock-notes { margin-top: 4rem; padding: 2rem 1rem 4rem; border-top: 3px solid var(--ink); background: var(--surface); font: 400 .9375rem/1.5 var(--head); }
+.mock-notes .in { max-width: var(--wide); margin: 0 auto; display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.mock-notes h2 { font-size: 1.125rem; margin-bottom: .5rem; }
+.mock-notes ol, .mock-notes ul { padding-left: 1.25rem; }
+.mock-notes li + li { margin-top: .35rem; }
+
+/* app bar */
+.bar { border-bottom: 1px solid var(--rule); }
+.bar .in { max-width: var(--wide); margin: 0 auto; padding: .75rem 1rem; display: flex; align-items: baseline; gap: 1.5rem; font-family: var(--head); font-weight: 500; }
+.brand { font-weight: 800; font-size: 1.25rem; text-decoration: none; letter-spacing: -.01em; }
+.bar nav { display: flex; gap: 1.25rem; }
+.bar nav a { text-decoration: none; color: var(--muted); }
+.bar nav a[aria-current] { color: var(--ink); }
+.bar .who { margin-left: auto; color: var(--muted); font-size: .875rem; }
+
+.page { max-width: var(--wide); margin: 0 auto; padding: 0 1rem; }
+
+/* masthead */
+.mast { padding-top: 2rem; border-bottom: 3px solid var(--ink); padding-bottom: 1rem; }
+.kick { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font: 700 .8125rem/1.3 var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.kick .num { color: var(--green); }
+.mast h1 { margin-top: .5rem; font-size: clamp(2.5rem, 6vw, 4rem); font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.deck { margin-top: .75rem; max-width: 46rem; font-size: 1.1875rem; line-height: 1.5; color: var(--muted); }
+.deck strong { font-weight: 400; color: var(--ink); }
+.mast-actions { margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.25rem; font-family: var(--head); font-weight: 500; }
+.btn { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: 500 1rem var(--head); cursor: pointer; border-radius: 0; text-decoration: none; }
+.btn--primary { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.btn--primary:hover { background: var(--green-hover); color: var(--on-green); }
+.link { background: none; border: 0; padding: 0; color: var(--green); font: 500 1rem var(--head); cursor: pointer; text-decoration: underline; text-underline-offset: .15em; }
+
+/* superscript note numbers */
+sup { line-height: 0; font-family: var(--head); font-weight: 700; font-size: .7em; }
+sup a { text-decoration: none; color: var(--green); padding: 0 .1em; }
+sup a:hover { text-decoration: underline; }
+
+/* figures band */
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); border-bottom: 1px solid var(--rule); }
+.fig { padding: 1rem 1rem 1rem 0; border-right: 1px solid var(--rule); margin-right: 1rem; }
+.fig:last-child { border-right: 0; }
+.fig .v { font: 700 2.25rem/1 var(--head); letter-spacing: -.01em; }
+.fig .v sup { font-size: 1rem; } /* note number stays small next to a big figure */
+.fig .l { margin-top: .4rem; font: 700 .8125rem/1.3 var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.fig .s { margin-top: .2rem; font: 500 .875rem/1.35 var(--head); color: var(--muted); }
+.fig .miss { font: italic 400 1.0625rem/1.3 var(--body); color: var(--missing); }
+.scope { display: inline-block; padding: 0 .3rem; border: 1px solid currentColor; font: 700 .6875rem/1.4 var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); vertical-align: .1em; margin-right: .3rem; }
+.scope--unk { border-style: dashed; color: var(--muted); }
+
+/* three facts row */
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 2rem; border-bottom: 1px solid var(--rule); }
+.trio > div { padding: 1rem 0; }
+.lab { font: 700 .8125rem/1.3 var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.trio p { margin-top: .3rem; }
+.when { font-family: var(--head); font-weight: 500; color: var(--muted); }
+
+/* section heads */
+.sec { margin-top: 3rem; }
+.sec > h2 { padding-top: .5rem; border-top: 1px solid var(--ink); font-size: 1.5rem; font-weight: 700; line-height: 1.15; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.sec > h2 .meta { font: 500 .9375rem var(--head); color: var(--muted); }
+.lede { margin-top: .5rem; max-width: 40rem; color: var(--muted); font-size: 1rem; }
+
+/* assessment two-by-two */
+.swot { margin-top: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
+.swot > div { padding: 1rem 0 1.25rem; border-top: 1px solid var(--rule); }
+.swot h3 { font-size: 1.125rem; font-weight: 700; }
+.swot ul { list-style: square; padding-left: 1.1rem; margin-top: .5rem; }
+.swot li { margin-top: .6rem; }
+.swot li::marker { color: var(--muted); }
+.stmt-foot { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .35rem; font: 500 .875rem/1.4 var(--head); color: var(--muted); }
+.ai { letter-spacing: .06em; text-transform: uppercase; font-weight: 700; font-size: .75rem; border: 1px dashed var(--muted); padding: 0 .3rem; }
+.stmt-foot .link { font-size: .875rem; }
+.gap-t { color: var(--missing); }
+
+/* implication bar */
+.impl { margin-top: 1.5rem; padding: 1rem 0; border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); }
+.impl p { margin-top: .4rem; font-size: 1.25rem; line-height: 1.5; max-width: 52rem; }
+.reco { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 2rem; border-bottom: 1px solid var(--rule); }
+.reco > div { padding: 1rem 0; }
+.reco p, .reco ol { margin-top: .3rem; font-size: 1rem; }
+.reco ol { padding-left: 1.1rem; }
+.reco li + li { margin-top: .4rem; }
+.assume { font-style: italic; color: var(--muted); }
+
+/* timeline */
+.tl { list-style: none; padding: 0; margin-top: 1rem; }
+.tl li { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--rule); }
+.tl .d { font: 700 1rem/1.5 var(--head); }
+.tl .d.u { font-weight: 500; color: var(--muted); }
+.tl .k { font: 700 .75rem/1.3 var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: block; }
+
+/* ledger tables */
+.ledger { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 1rem; }
+.ledger caption { text-align: left; font: 700 1.125rem var(--head); padding: 1.25rem 0 .25rem; }
+.ledger thead { border-bottom: 3px solid var(--ink); }
+.ledger th { font: 700 .8125rem/1.3 var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: left; padding: .4rem 1rem .4rem 0; }
+.ledger td { padding: .55rem 1rem .55rem 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.ledger td:first-child { width: 13rem; font-family: var(--head); font-weight: 500; color: var(--muted); }
+.ledger td.st { width: 11rem; font: 500 .875rem/1.4 var(--head); color: var(--muted); white-space: nowrap; }
+.ledger td.st .link { font-size: .875rem; margin-left: .5rem; }
+.ledger .miss { font-style: italic; color: var(--missing); }
+.ledger .src { display: block; margin-top: .1rem; font: 500 .8125rem/1.3 var(--head); color: var(--muted); letter-spacing: .02em; }
+.note-open { margin-top: .5rem; padding: .6rem .9rem; border-left: 3px solid var(--ink); background: var(--surface); font-size: .9375rem; }
+.note-open q { font-style: italic; }
+.note-open .src { display: block; margin-top: .3rem; }
+
+/* financial evidence */
+.fe-t { margin-top: .75rem; color: var(--missing); max-width: 46rem; }
+
+/* sources */
+.notes { margin-top: 1rem; padding-left: 1.75rem; font-size: .9375rem; color: var(--muted); }
+.notes li { padding: .5rem 0; border-bottom: 1px solid var(--rule); }
+.notes li::marker { font: 700 .9375rem var(--head); color: var(--green); }
+.notes .t { color: var(--ink); }
+.notes .ty { font: 700 .75rem var(--head); letter-spacing: .06em; text-transform: uppercase; margin-left: .35rem; }
+.notes q { font-style: italic; }
+.notes ul { list-style: none; padding: 0; margin-top: .25rem; }
+.notes ul li { padding: .1rem 0; border: 0; }
+
+.foot { margin-top: 3rem; padding: 1rem 0 2rem; border-top: 3px solid var(--ink); font: 500 .875rem/1.5 var(--head); color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; }
+
+@media (max-width: 640px) {
+  .swot { grid-template-columns: minmax(0, 1fr); }
+  .fig { border-right: 0; margin-right: 0; border-bottom: 1px solid var(--rule); }
+  .tl li { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ledger tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--rule); }
+  .ledger td { display: block; border: 0; padding: .15rem 0; width: auto !important; }
+  .bar .who { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="mock" role="note">Supplier iScan · mock-up for #230 · Production sites as a list (card) · Fictional supplier: every name, figure and source is invented · Based on 05-supplier-card-tearsheet.html (approved card)</div>
+
+<header class="bar"><div class="in">
+  <a class="brand" href="#">Supplier iScan</a>
+  <nav aria-label="Main"><a href="#" aria-current="page">Profiles</a><a href="#">Administration</a></nav>
+  <span class="who">EN · FR · member@example.org</span>
+</div></header>
+
+<main class="page">
+<header class="mast">
+  <p class="kick"><span>Supplier card</span><span>Plastic closures</span><span>Last refresh Nov 11, 2026</span><span class="num">25 facts proposed · 1 reviewed</span></p>
+  <h1>Aldermoor</h1>
+  <p class="deck"><strong>ALDERMOOR</strong>, Montclair-sur-Loire, France<sup><a href="#n1">1</a></sup> · part of <strong>Aldermoor Group SE</strong>, Hamburg, Germany<sup><a href="#n1">1</a></sup> · <a href="https://aldermoor.example/">aldermoor.example</a><sup><a href="#n2">2</a></sup></p>
+  <div class="mast-actions"><a class="btn btn--primary" href="#review">Review the next proposed fact</a><button class="btn" type="button">Download PDF</button><button class="link" type="button">Close</button></div>
+</header>
+
+<p class="lede">[mock-up] Key-figures band unchanged; not repeated here.</p>
+
+<h2 class="vh">Header details</h2>
+<div class="trio">
+  <div><p class="lab">Head office</p><p>Montclair-sur-Loire, France<sup><a href="#n1">1</a></sup></p></div>
+  <div><p class="lab">Group</p><p>Aldermoor Group SE, Hamburg, Germany<sup><a href="#n1">1</a></sup></p></div>
+  <div><p class="lab">Production sites</p><p>Montclair-sur-Loire, France<sup><a href="#n4">4</a></sup> · Penang, Malaysia<sup><a href="#n6">6</a></sup> · <span class="scope">Group</span>Hamburg-Harburg, Germany<sup><a href="#n10">10</a></sup></p></div>
+</div>
+
+<section class="sec" id="review" aria-labelledby="h-prof">
+  <h2 id="h-prof">Profile <span class="meta">46 fields · 24 found · every value quoted from its source</span></h2>
+
+  <table class="ledger">
+    <caption>Production footprint</caption>
+    <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Review</th></tr></thead>
+    <tbody>
+      <tr><td>Production sites<span class="src">3 entries</span></td>
+        <td>Montclair-sur-Loire, France<sup><a href="#n4">4</a></sup><span class="src">Supplier’s own claim</span></td>
+        <td class="st">Proposed<button class="link" type="button">Approve</button><button class="link" type="button">Correct</button></td></tr>
+      <tr><td><span class="vh">Production sites, 2 of 3</span></td>
+        <td>Penang, Malaysia<sup><a href="#n6">6</a></sup><span class="src">Third-party source</span>
+          <div class="note-open" role="region" aria-label="Quote for production sites, 2 of 3"><q>is investing in a new plant in Penang, Malaysia</q><span class="src">Note 6 · packaging-weekly.example · fetched Nov 11, 2026 · Third-party source · <button class="link" type="button">Close</button></span></div></td>
+        <td class="st">Approved<button class="link" type="button">Correct</button><span class="src">by member@example.org on Nov 12, 2026</span></td></tr>
+      <tr><td><span class="vh">Production sites, 3 of 3</span></td>
+        <td><span class="scope">Group</span>Hamburg-Harburg, Germany<sup><a href="#n10">10</a></sup><span class="src">Supplier’s own claim · Group level: Aldermoor Group SE</span></td>
+        <td class="st">Proposed<button class="link" type="button">Approve</button><button class="link" type="button">Correct</button></td></tr>
+      <tr><td>Main products</td><td>Food closures; beverage closures; industrial closures<sup><a href="#n3">3</a></sup><span class="src">Supplier’s own claim</span></td><td class="st">Proposed<button class="link" type="button">Approve</button><button class="link" type="button">Correct</button></td></tr>
+    </tbody>
+  </table>
+
+  <table class="ledger">
+    <caption>[mock-up] Same block when no plant was found: one row, as today</caption>
+    <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Review</th></tr></thead>
+    <tbody>
+      <tr><td>Production sites</td><td class="miss">No public evidence found</td><td class="st"></td></tr>
+    </tbody>
+  </table>
+
+  <table class="ledger" lang="fr">
+    <caption>[maquette] Même bloc en français</caption>
+    <thead><tr><th scope="col">Champ</th><th scope="col">Valeur</th><th scope="col">Révision</th></tr></thead>
+    <tbody>
+      <tr><td>Usines de production<span class="src">3 entrées</span></td>
+        <td>Montclair-sur-Loire, France<sup><a href="#n4">4</a></sup><span class="src">Déclaration du fournisseur</span></td>
+        <td class="st">Proposé<button class="link" type="button">Approuver</button><button class="link" type="button">Corriger</button></td></tr>
+      <tr><td><span class="vh">Usines de production, 2 sur 3</span></td>
+        <td>Penang, Malaisie<sup><a href="#n6">6</a></sup><span class="src">Source tierce</span></td>
+        <td class="st">Approuvé<button class="link" type="button">Corriger</button></td></tr>
+      <tr><td><span class="vh">Usines de production, 3 sur 3</span></td>
+        <td><span class="scope">Groupe</span>Hamburg-Harburg, Allemagne<sup><a href="#n10">10</a></sup><span class="src">Déclaration du fournisseur · Niveau groupe : Aldermoor Group SE</span></td>
+        <td class="st">Proposé<button class="link" type="button">Approuver</button><button class="link" type="button">Corriger</button></td></tr>
+      <tr><td>Usines de production</td><td class="miss">Aucune preuve publique trouvée</td><td class="st"></td></tr>
+    </tbody>
+  </table>
+  <p class="lede">[mock-up] The last French row shows the empty case. The values are the AI’s, in the profile language; quotes stay in their source language.</p>
+</section>
+
+<section class="sec" aria-labelledby="h-notes">
+  <h2 id="h-notes">Sources <span class="meta">extract · fetched Nov 11, 2026</span></h2>
+  <ol class="notes">
+    <li id="n1" value="1"><span class="t">Example LEI register, record FICT00ALDERMR0000042</span><span class="ty">Third-party · official register</span> · <a href="#">lei-register.example</a></li>
+    <li id="n4" value="4"><span class="t">Aldermoor, Our locations</span><span class="ty">Supplier’s own</span> · <a href="#">aldermoor.example/our-locations</a>
+      <ul><li><q>Our Montclair-sur-Loire plant moulds closures for dairy and juice customers.</q></li></ul></li>
+    <li id="n6" value="6"><span class="t">Packaging Weekly, “Aldermoor invests in a new plant in Asia”</span><span class="ty">Third-party · trade press</span> · <a href="#">packaging-weekly.example</a>
+      <ul><li><q>is investing in a new plant in Penang, Malaysia</q></li></ul></li>
+    <li id="n10" value="10"><span class="t">Aldermoor Group SE, Locations</span><span class="ty">Group’s own website</span> · <a href="#">aldermoor-group.example/locations</a>
+      <ul><li><q>Aldermoor Group SE runs its injection-moulding plant in Hamburg-Harburg.</q></li></ul></li>
+  </ol>
+</section>
+</main>
+
+<section class="mock-notes" aria-label="Mock-up annotations"><div class="in">
+<div><h2>What changes on the card (#230)</h2><ul>
+<li><strong>One row per plant</strong>, each the existing fact row: value, note number, source type, “Group level” when it applies, status, Approve and Correct. Each plant is reviewed on its own (here the second is Approved, the others Proposed).</li>
+<li><strong>Label once.</strong> The field label is on the first row only; the next rows of the same field leave the label cell empty. Screen readers hear “Production sites, 2 of 3”.</li>
+<li><strong>Count under the label</strong>, only when the field has 2 or more facts: “3 entries” / “3 entrées”, in the small muted line already used for notes under a value. <em>Flag: the only new element.</em></li>
+<li><strong>Header details</strong> (the row under the key figures): the plants on one line, separated by “ · ”, each with its own note number; a group-level plant keeps the “Group” tag.</li>
+<li><strong>No plant found:</strong> one row, “No public evidence found”, exactly as today.</li>
+<li>Order: the order in which the plants were found (sources in collection order). The same plant named in two sources is one row (same city or site name); the row keeps the first quote found.</li>
+</ul></div>
+<div><h2>To decide</h2><ol>
+<li>Approve the block (card, PDF, comparison), or say what to change.</li>
+<li>Count wording: “3 entries” / “3 entrées” (generic, works for any list field), or the field’s own word (“3 sites”), which needs one more label per field in the definition.</li>
+<li>A statement that gives only a number (“12 production sites”) or only countries: kept as one more row of the list (recommended), or dropped.</li>
+<li>Beyond 12 plants: the first 12 are kept, the rest are counted in the server log only (recommended for the MVP), or a line “more plants found than shown” on the card.</li>
+</ol></div>
+</div></section>
+</body>
+</html>
