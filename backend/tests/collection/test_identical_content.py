@@ -1,16 +1,25 @@
 """#191: a page or PDF whose text is identical (whitespace normalised) to a source already kept in
 the run is not stored, and takes no retrieval or linked-PDF slot; its request still counts."""
 
+import logging
 from dataclasses import replace
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
+import pytest
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
 from app.collection.collector import same_text_key
 from app.collection.settings import CollectionSettings
 from app.collection.source_store import SourceRecord
+from app.models import Source
+from app.providers import RetrievedUrl
+from app.providers.fake import FakeRetrievalAdapter
+from app.runs.executor import execute_run
 from tests.collection.support import HOST, OTHER, html, make_collector, pdf_bytes, pdf_response
+from tests.collection.test_adaptive_stage import environment, make_stage, providers_with, start
 from tests.http_client.support import MockSite
 
 NAME = "Acme Supplies SA"
@@ -115,6 +124,26 @@ def test_a_website_pdf_identical_to_a_kept_one_takes_no_pdf_slot() -> None:
         f"https://{HOST}/docs/a.pdf",
         f"https://{HOST}/docs/c.pdf",
     ]
+
+
+def test_the_stage_log_line_gives_the_number_of_duplicates_and_no_address(
+    engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="app.collection.stage")
+    _org, run_id = start(engine)
+    copies = [f"https://{OTHER}/copy{i}.pdf" for i in range(3)]
+    pages: Pages = {(HOST, "/"): html("<p>Acme Supplies SA</p>")}
+    pages |= {(OTHER, urlsplit(a).path): pdf(AUDIT) for a in copies}
+    adapter = FakeRetrievalAdapter([[RetrievedUrl(url=a) for a in copies], [], [], []])
+
+    execute_run(environment(engine, make_stage(pages), providers_with(adapter)), run_id)
+
+    (line,) = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Collected")]
+    assert line.endswith("2 duplicates)")
+    assert OTHER not in line and "copy" not in line
+    with Session(engine) as db:
+        stored = list(db.scalars(select(Source.url).where(Source.run_id == run_id)))
+    assert sorted(stored) == sorted([f"https://{HOST}/", copies[0]])
 
 
 def test_a_store_that_finds_the_redacted_text_identical_counts_a_duplicate() -> None:
