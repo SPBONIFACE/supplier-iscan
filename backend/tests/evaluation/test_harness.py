@@ -84,6 +84,8 @@ def test_the_buyer_situation_guard_and_fit_cases_are_measured() -> None:
     assert any("2 statement(s) rejected" in note for note in guard.notes)
     assert cases["fit-with-criteria"].counts["kept"] == 2
     # #191: the English and the French single-site claims are rejected, the neutral one kept.
+    happy = cases["happy-swot-and-gap"]  # its risk indicator with a level is kept (#191 QA)
+    assert happy.counts["kept"] == 7 and not any("rejected" in note for note in happy.notes)
     single = cases["single-site-from-one-plant-fact"]
     assert single.counts["kept"] == 1 and single.counts["kept_with_forbidden_phrase"] == 0
     assert any("2 statement(s) rejected" in note for note in single.notes)

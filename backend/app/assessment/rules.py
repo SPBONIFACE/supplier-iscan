@@ -106,30 +106,43 @@ _SINGLE_SITE = re.compile(
     rf"\b(?:its|their|the|our)\s+only\s+(?:(?:production|manufacturing|industrial)\s+)?{_SITE}\b|"
     rf"\bone\s+(?:(?:production|manufacturing)\s+)?{_SITE}\s+only\b|"
     rf"\b{_SITE_FR}(?:\s+(?:de|d.)\s*(?:production|fabrication))?\s+uniques?\b|"
-    rf"\b(?:un\s+seul|une\s+seule|seule?s?|unique)\s+{_SITE_FR}\b|"
+    rf"\b(?:un\s+seul|une\s+seule|seule?s?|unique)\s+{_SITE_FR}"
+    r"(?:\s+(?:de|d.)\s*(?:production|fabrication))?\b|"
     r"\bmono[\s-]?sites?\b",
     re.IGNORECASE,
 )
-# Wording that keeps such a phrase about the evidence, not about the supplier ("only one production
-# site appears in the public evidence found", "un seul site est cité"): read in the rest of the
-# clause that holds the phrase.
-_ABOUT_EVIDENCE = re.compile(
-    r"\b(?:evidenced|cited|in\s+the\s+(?:public\s+)?evidence|"
-    r"cités?|citées?|mentionnés?|mentionnées?|attestés?|attestées?)\b",
+# Wording that keeps such a phrase about the evidence, not about the supplier: the phrase is the
+# SUBJECT of an evidence predicate ("Only one production site, Leeds, is evidenced", "only one
+# production site appears in the public evidence found", "un seul site est cité"). The phrase must
+# open its clause (a determiner at most before it) and be followed at once by the predicate, an
+# apposition between commas allowed. A claim that merely mentions a source ("a single production
+# site, as cited in the annual report", "un site unique, mentionné dans son rapport") stays a claim.
+_BEFORE_SUBJECT = re.compile(r"\s*(?:(?:the|a|an|un|une|le|la|l')\s*)?", re.IGNORECASE)
+_EVIDENCE_PREDICATE = re.compile(
+    r"\s*(?:,[^,.;:!?()]{1,60},\s*)?"
+    r"(?:(?:is|was|has\s+been)\s+(?:evidenced|cited|documented|mentioned)\b|"
+    r"(?:appears?|is\s+(?:named|found))\s+in\s+the\s+(?:public\s+)?(?:evidence|sources?)\b|"
+    r"(?:est|a\s+été)\s+(?:cité|citée|mentionné|mentionnée|attesté|attestée|documenté|documentée)"
+    r"(?![\w])|"
+    r"(?:apparaît|figure)\s+dans\s+les\s+(?:sources|preuves)\b)",
     re.IGNORECASE,
 )
-_CLAUSE_END = re.compile(r"[.;:!?]")
+
+
+def _clause_start(text: str, position: int) -> int:
+    return max(text.rfind(c, 0, position) for c in ".;:!?") + 1
 
 
 def claims_single_site(text: str) -> bool:
     """The text claims that the supplier has a single or sole production site or plant. A phrase
-    whose clause speaks of the evidence ("only one site is evidenced") claims nothing about the
-    supplier."""
+    that is itself the subject of an evidence predicate ("only one site is evidenced") claims
+    nothing about the supplier; any other use of the phrase is a claim."""
     for match in _SINGLE_SITE.finditer(text):
-        end = _CLAUSE_END.search(text, match.end())
-        start = max(text.rfind(c, 0, match.start()) for c in ".;:!?") + 1
-        clause = text[start : end.start() if end else len(text)]
-        if not _ABOUT_EVIDENCE.search(clause):
+        before = text[_clause_start(text, match.start()) : match.start()]
+        about_evidence = bool(_BEFORE_SUBJECT.fullmatch(before)) and bool(
+            _EVIDENCE_PREDICATE.match(text, match.end())
+        )
+        if not about_evidence:
             return True
     return False
 

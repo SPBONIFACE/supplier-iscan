@@ -75,7 +75,7 @@
           },
           {
             "kind": "opportunity",
-            "text": "An established private limited company may be able to take on additional volume at its single plant, to be confirmed with the supplier.",
+            "text": "An established private limited company may be able to take on additional volume at its Leeds plant, to be confirmed with the supplier.",
             "cited_fact_ids": [
               "f0000001-0000-4000-8000-000000000001",
               "f0000001-0000-4000-8000-000000000002"
@@ -90,7 +90,7 @@
           },
           {
             "kind": "risk_indicator",
-            "text": "Supply continuity rests on a single production site.",
+            "text": "Supply continuity rests on the Leeds plant.",
             "level": "medium",
             "cited_fact_ids": [
               "f0000001-0000-4000-8000-000000000003"

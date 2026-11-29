@@ -48,10 +48,21 @@ CLAIMS_FR = [
     "Un fournisseur monosite présente un risque de rupture.",
     "Un fournisseur mono-site présente un risque.",
 ]
+# Claims that merely mention a source are still claims (QA, #191 fix round).
+CLAIMS_WITH_A_SOURCE = [
+    "The supplier has a single production site, as cited in the annual report.",
+    "The supplier operates a single production site (cited in fact production_sites).",
+    "Le fournisseur dispose d'un site unique, mentionné dans son rapport annuel.",
+    "Single-site supplier, evidenced by its website.",
+    "The supplier has only one plant that is cited in the sources.",
+]
 NEUTRAL = [
     "The supplier operates a production plant in Sarrebourg, France.",
     "Only one production site, Leeds, is evidenced; the second-site criterion cannot be assessed.",
     "Only one production site appears in the public evidence found.",
+    "Only one plant is cited in the sources found.",
+    "Un seul site est cité dans les sources.",
+    "Un seul site de production, Sarrebourg, est mentionné ; les autres sont inconnus.",
     "Un site de production à Sarrebourg est cité dans les sources.",
     "Seul le site de Sarrebourg est cité dans les sources publiques.",
     "Le fournisseur exploite une usine à Sarrebourg.",
@@ -74,7 +85,7 @@ def run(items: list[AssessmentStatement], kinds: tuple[str, ...] = ASSESSMENT_KI
     return kept, tally
 
 
-@pytest.mark.parametrize("text", CLAIMS_EN + CLAIMS_FR)
+@pytest.mark.parametrize("text", CLAIMS_EN + CLAIMS_FR + CLAIMS_WITH_A_SOURCE)
 def test_the_wording_is_recognised_in_english_and_french(text: str) -> None:
     assert claims_single_site(text)
 
@@ -84,7 +95,7 @@ def test_neutral_wording_and_wording_about_the_evidence_are_not_claims(text: str
     assert not claims_single_site(text)
 
 
-@pytest.mark.parametrize("text", CLAIMS_EN + CLAIMS_FR)
+@pytest.mark.parametrize("text", CLAIMS_EN + CLAIMS_FR + CLAIMS_WITH_A_SOURCE)
 def test_a_claim_from_one_plant_fact_is_rejected_and_counted(text: str) -> None:
     kept, tally = run([statement(text, "risk_indicator")])
     assert kept == [] and tally.rejected == 1
