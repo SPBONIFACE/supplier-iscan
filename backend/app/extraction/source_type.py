@@ -63,24 +63,40 @@ def registry_domains(registry_ids: dict[str, Any] | None) -> set[str]:
     return found
 
 
+def through_website(url: str, website: str | None, linked_from_url: str | None = None) -> bool:
+    """Whether the source was reached through `website`: on its domain (or a subdomain), or a
+    PDF linked from a page on it, wherever that PDF is hosted."""
+    own = host_of(website) if website else None
+    if not own:
+        return False
+    host = host_of(url)
+    if host is not None and _is_own(host, own):
+        return True
+    page = host_of(linked_from_url) if linked_from_url else None
+    return page is not None and _is_own(page, own)
+
+
 def classify_source(
     url: str,
     website: str | None,
     registry_hosts: Iterable[str] = (),
     linked_from_url: str | None = None,
+    group_website: str | None = None,
 ) -> SourceType:
     """`linked_from_url`: the page that linked to this source (a PDF), when the collection
-    recorded it (`Source.linked_from_source_id`)."""
-    own = host_of(website) if website else None
+    recorded it (`Source.linked_from_source_id`).
+
+    `group_website`: the parent group's website, given only for an entity of a group (#195).
+    When the entity has no website of its own, the collection crawls the group's website instead
+    (#229): every page of it, and every PDF linked from one of its pages, is the group's own claim
+    (`supplier_claim`, labelled "Group level" by extraction), even when it names the entity."""
     host = host_of(url)
     if host is None:
         return "third_party"
-    if own and _is_own(host, own):
+    if through_website(url, website, linked_from_url):
         return "supplier_claim"
     if any(_is_own(host, registry) for registry in registry_hosts):
         return "supplier_claim"
-    if own and linked_from_url:
-        page = host_of(linked_from_url)
-        if page and _is_own(page, own):
-            return "supplier_claim"
+    if not website and through_website(url, group_website, linked_from_url):
+        return "supplier_claim"
     return "third_party"
