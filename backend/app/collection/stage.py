@@ -182,11 +182,13 @@ def make_collection_stage(
                 )
             db.commit()
         logger.info(
-            "Collected %d sources for run %s (%d skipped, %d attempts)",
+            "Collected %d sources for run %s (%d skipped, %d attempts, %d duplicates)",
             len(result.sources),
             context.run_id,
             len(result.skipped),
             result.attempts,
+            # Pages and PDFs not stored because their text was identical to a kept one (#191).
+            collector.duplicates,
         )
         if budget_reached:
             # Not "insufficient sources": the search for further sources was not made, so

@@ -290,7 +290,10 @@ def test_an_empty_setting_lists_no_domain() -> None:
     assert load_collection_settings({"COLLECT_NEVER_CONTACT_HOSTS": ""}).never_contact_hosts == ()
     assert load_collection_settings({}).never_contact_hosts == ("linkedin.com",)
     RESOLVER.answers[LINKEDIN] = [PUBLIC_V4]
-    pages = {(HOST, "/"): html("<p>Acme</p>"), (LINKEDIN, "/company/acme"): html("<p>Acme</p>")}
+    pages = {
+        (HOST, "/"): html("<p>Acme</p>"),
+        (LINKEDIN, "/company/acme"): html("<p>Acme company page</p>"),  # a text of its own (#191)
+    }
     collector, _site, stored, _sleeps, _ = make_collector(
         pages, _never_settings(never_contact_hosts=())
     )

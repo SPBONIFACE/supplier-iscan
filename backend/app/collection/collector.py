@@ -9,7 +9,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -109,6 +109,12 @@ def _cut(text: str, limit: int) -> str:
     return head[:cut] if cut > limit * 9 // 10 else head
 
 
+def same_text_key(text: str) -> str:
+    """The text with its whitespace normalised: two sources with the same key have identical
+    content (#191), whatever their addresses."""
+    return " ".join(text.split())
+
+
 def _host(url: str) -> str:
     host = domain_of(url)
     return host.removeprefix("www.")
@@ -156,12 +162,21 @@ class Collector:
         self,
         fetcher: PermittedFetcher,
         settings: CollectionSettings,
-        store: Callable[[SourceRecord], None],
+        # Stores a source; it may return False when it did not store it (identical redacted
+        # text, #191). Any other return value means stored.
+        store: Callable[[SourceRecord], object],
         limiter: DomainRateLimiter | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = utc_now,
         check_stop: Callable[[], None] = lambda: None,
+        known_texts: Iterable[str] = (),
+        known_urls: Iterable[str] = (),
+        closed_domains: Iterable[str] = (),
     ) -> None:
+        """`known_texts`, `known_urls` and `closed_domains` are what an earlier step of the run
+        kept and closed (the targeted search for empty fields, #191): a page with one of those
+        texts is not stored, an address already stored is not requested, and a closed domain is
+        neither requested nor asked of the retrieval provider."""
         self._fetcher = fetcher
         self._settings = settings
         self._store = store
@@ -181,9 +196,14 @@ class Collector:
         self._linked_pdfs = 0  # PDFs followed from retrieved third-party pages in this run
         # Domains closed for the rest of the run (#181): they blocked us (bot check, exclusion),
         # their crawl rules could not be read, or they did not answer. Logged once each.
-        self._closed: set[str] = set()
+        self._closed: set[str] = {d.lower().removeprefix("www.") for d in closed_domains}
         self._never_logged: set[str] = set()  # never-contact domains already logged (#186)
         self._no_answer: dict[str, int] = {}  # pages per domain that gave no answer
+        # The texts kept in this run, whitespace normalised (#191): a page or PDF with the same
+        # text is not stored again, and takes no retrieval or linked-PDF slot.
+        self._kept_texts: set[str] = {same_text_key(text) for text in known_texts}
+        self._known_urls: set[str] = set(known_urls)
+        self.duplicates = 0  # pages and PDFs not stored: identical to a source already kept
 
     # -- failures ---------------------------------------------------------------------------
 
@@ -446,7 +466,15 @@ class Collector:
             )
         return self.result
 
-    def _retrieve(self, retrieve: RetrieveFn) -> None:
+    def search_gaps(self, retrieve: RetrieveFn) -> int:
+        """The targeted search for empty fields (#191): ONE retrieval request (`retrieve`), and
+        at most `max_retrieval_urls` of its addresses read under every rule of `_retrieve`
+        (permissions, never-contact hosts, closed domains, ceilings, identical texts). Linked
+        PDFs are followed only within `max_linked_pdfs` (0 for this search). Returns the number
+        of addresses read."""
+        return self._retrieve(retrieve, rounds=1)
+
+    def _retrieve(self, retrieve: RetrieveFn, rounds: int = 2) -> int:
         """Addresses from the retrieval provider, fetched and stored like any source. Only the
         addresses are used: the provider's answer text and snippets are never stored.
 
@@ -455,17 +483,18 @@ class Collector:
         tried count against `max_retrieval_urls`. When the website gave no source, its unused
         pages go to third-party sources (`crawl_pages` more). When a domain closes during the
         step and too few third-party sources were found, the provider is asked once more,
-        without the closed domains."""
+        without the closed domains (`rounds` 2). An address whose text is identical to a source
+        already kept takes no slot (#191). Returns the number of addresses tried."""
         self._strategy = "retrieval"
         lacking = [kind for kind in PAGE_KINDS if kind not in self._kinds_found]
         budget = self._settings.max_retrieval_urls
         if self._website_host and not self.result.sources:
             budget += self._settings.crawl_pages
-        seen = {record.url for record in self.result.sources}
+        seen = {record.url for record in self.result.sources} | self._known_urls
         tried = 0
         found_before = len(self.result.sources)
         excluded: tuple[str, ...] = ()
-        for round_number in range(2):
+        for round_number in range(rounds):
             if round_number == 1:
                 found = len(self.result.sources) - found_before
                 if (
@@ -474,7 +503,7 @@ class Collector:
                     or found >= self._settings.reserved_independent
                     or not self._closed - set(excluded)
                 ):
-                    return
+                    return tried
             excluded = tuple(sorted({*self._settings.never_contact_hosts, *self._closed}))
             # Also when nothing is lacking: the provider is then asked for independent sources.
             self._check_stop()
@@ -482,7 +511,7 @@ class Collector:
                 urls = retrieve(lacking, excluded)
             except RetrievalFailed as error:
                 self._fail(None, error.kind, message=error.message)
-                return
+                return tried
             for failed in getattr(urls, "failures", []):
                 self._fail(None, failed.kind, message=failed.message)
             crawl_full = len(self.result.sources) >= self._settings.crawl_pages
@@ -510,15 +539,18 @@ class Collector:
                     continue
                 failures_before = len(self.result.failures)
                 closed_before = set(self._closed)
+                duplicates_before = self.duplicates
                 links = None
                 if url.lower().split("?", 1)[0].endswith(".pdf"):
                     self._take_pdf(url)
                 else:
                     links = self._take_page(url)
-                if not self._refused_site(failures_before, closed_before):
-                    tried += 1
-                if links and self._third_party(self._final_url or url):
+                duplicate = self.duplicates > duplicates_before
+                if not duplicate and not self._refused_site(failures_before, closed_before):
+                    tried += 1  # an identical text takes no slot: the next address is read
+                if links and not duplicate and self._third_party(self._final_url or url):
                     self._follow_linked_pdfs(self._final_url or url, links)
+        return tried
 
     def _refused_site(self, failures_before: int, closed_before: set[str]) -> bool:
         """The address just tried was refused by its domain (bot check, robots.txt, unreadable
@@ -631,10 +663,15 @@ class Collector:
         for url in samples:
             self._skip(url, "not_a_page", message=SAMPLE_MESSAGE)
         pdf_links = [u for u in pdf_links if u not in samples]
-        for url in pdf_links[
-            : min(settings.max_pdfs, max(settings.crawl_pages - len(self.result.sources), 0))
-        ]:
+        limit = min(settings.max_pdfs, max(settings.crawl_pages - len(self.result.sources), 0))
+        taken = 0
+        for url in pdf_links:
+            if taken >= limit:
+                break
+            duplicates_before = self.duplicates
             self._take_pdf(url, linked_from.get(url))
+            if self.duplicates == duplicates_before:
+                taken += 1  # a PDF identical to one already kept takes no slot (#191)
 
     def _take_page(self, url: str) -> list[tuple[str, str]] | None:
         """Fetch and store one page; the links found on it, or None when it could not be read."""
@@ -680,23 +717,37 @@ class Collector:
         # and the final address alone decides the source type.
         if linked_from and _host(final) != _host(url):
             linked_from = None
-        self._keep(
+        if not self._keep(
             SourceRecord(final, self._now(), "application/pdf", pdf.text, pdf.author, linked_from)
-        )
+        ):
+            return None  # identical to a source already kept: not stored, no slot (#191)
         return pdf.text
 
     def _already_kept(self, url: str) -> bool:
-        return any(record.url == url for record in self.result.sources)
+        return url in self._known_urls or any(record.url == url for record in self.result.sources)
 
-    def _keep(self, record: SourceRecord) -> None:
+    def _keep(self, record: SourceRecord) -> bool:
+        """Store the record, cut at `max_source_chars`. A text identical (whitespace normalised)
+        to a source already kept in the run is not stored (#191): checked here, before the store
+        function redacts, so it costs no redaction. Returns whether it was stored."""
         limit = self._settings.max_source_chars
         if len(record.text) > limit:
             logger.warning("Source text cut from %d to %d characters", len(record.text), limit)
             record = replace(record, text=_cut(record.text, limit))
-        self._store(record)
+        key = same_text_key(record.text)
+        if key in self._kept_texts:
+            self.duplicates += 1
+            logger.info("Not stored: the text is identical to a source already kept")
+            return False
+        if self._store(record) is False:
+            # The store function found the redacted text identical to a stored source (#191).
+            self.duplicates += 1
+            return False
+        self._kept_texts.add(key)
         self.result.sources.append(record)
         if self._strategy != "retrieval":
             self._website_texts.append(record.text)
         kind = classify(record.url)
         if kind:
             self._kinds_found.add(kind)
+        return True

@@ -110,7 +110,10 @@ def test_at_most_the_run_cap_across_pages() -> None:
     pages: Pages = {(HOST, "/"): html("<p>Acme Supplies SA</p>")}
     entries = []
     for page in ("p1", "p2"):
-        pages[(OTHER, f"/{page}")] = register(*((f"/{page}{i}.pdf", "x") for i in range(2)))
+        pages[(OTHER, f"/{page}")] = html(
+            f"<p>Register entry {page} of Acme Supplies SA</p>"  # texts of their own (#191)
+            + "".join(f"<a href='/{page}{i}.pdf'>x</a>" for i in range(2))
+        )
         pages |= {(OTHER, f"/{page}{i}.pdf"): pdf(f"Doc {page}{i}") for i in range(2)}
         entries.append(f"https://{OTHER}/{page}")
     collector, _site, stored, _s, _ = make_collector(pages, settings)
