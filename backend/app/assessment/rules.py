@@ -15,6 +15,10 @@ quote can change a rule here.
 - It does not claim to rest on a buyer context that does not exist, and with no buyer context
   stored its text does not assert an existing relationship with the supplier ("your incumbent",
   "votre fournisseur actuel": a guard on the wording, #26).
+- It does not claim that the supplier has a single or sole production site or plant ("single
+  site", "only one plant", "site unique", "un seul site", "monosite"), unless the quote of a fact
+  it cites states it (#191): one site cited is evidence about that site, not evidence that no
+  other exists. A guard on the wording, like the one above.
 - An evidence gap on financial stability is never drafted by the model (the financial guidance
   writes that message, #26).
 - A recommendation kind other than `next_action` is kept once.
@@ -88,6 +92,46 @@ _BUYER_SITUATION = re.compile(
 def asserts_buyer_situation(text: str) -> bool:
     """The text asserts an existing relationship with the supplier (a guard, not a truth test)."""
     return bool(_BUYER_SITUATION.search(text))
+
+
+# Wording that claims the supplier has a single or sole production site or plant (spec F8, #191),
+# in English and French. One plant fact is evidence about that plant, not evidence that no other
+# exists: such a claim is kept only when a cited fact's quote itself states it. A guard on the
+# wording, not a test of truth.
+_SITE = r"(?:sites?|plants?|facilit(?:y|ies)|factor(?:y|ies)|works|locations?)"
+_SITE_FR = r"(?:sites?|usines?|unités?|établissements?|implantations?)"
+_SINGLE_SITE = re.compile(
+    rf"\b(?:single|sole|one\s+single|only\s+one|unique)[\s-]+"
+    rf"(?:(?:production|manufacturing|industrial)\s+)?{_SITE}\b|"
+    rf"\b(?:its|their|the|our)\s+only\s+(?:(?:production|manufacturing|industrial)\s+)?{_SITE}\b|"
+    rf"\bone\s+(?:(?:production|manufacturing)\s+)?{_SITE}\s+only\b|"
+    rf"\b{_SITE_FR}(?:\s+(?:de|d.)\s*(?:production|fabrication))?\s+uniques?\b|"
+    rf"\b(?:un\s+seul|une\s+seule|seule?s?|unique)\s+{_SITE_FR}\b|"
+    r"\bmono[\s-]?sites?\b",
+    re.IGNORECASE,
+)
+# Wording that keeps such a phrase about the evidence, not about the supplier ("only one production
+# site appears in the public evidence found", "un seul site est cité"): read in the rest of the
+# clause that holds the phrase.
+_ABOUT_EVIDENCE = re.compile(
+    r"\b(?:evidenced|cited|in\s+the\s+(?:public\s+)?evidence|"
+    r"cités?|citées?|mentionnés?|mentionnées?|attestés?|attestées?)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_END = re.compile(r"[.;:!?]")
+
+
+def claims_single_site(text: str) -> bool:
+    """The text claims that the supplier has a single or sole production site or plant. A phrase
+    whose clause speaks of the evidence ("only one site is evidenced") claims nothing about the
+    supplier."""
+    for match in _SINGLE_SITE.finditer(text):
+        end = _CLAUSE_END.search(text, match.end())
+        start = max(text.rfind(c, 0, match.start()) for c in ".;:!?") + 1
+        clause = text[start : end.start() if end else len(text)]
+        if not _ABOUT_EVIDENCE.search(clause):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -175,6 +219,11 @@ def check(
     cited = _cited_ok(statement, facts)
     if cited is None:
         return None
+    if claims_single_site(statement.text) and not any(
+        claims_single_site(facts[key].quote or "") for key in cited
+    ):
+        # "a single production site" from one plant fact: absence of evidence as a fact (#191).
+        return None
     is_gap = statement.kind == "evidence_gap"
     if not cited and not is_gap:
         return None
@@ -250,6 +299,7 @@ __all__ = [
     "Tally",
     "asserts_buyer_situation",
     "check",
+    "claims_single_site",
     "to_statement",
     "validate",
     "with_assumption",

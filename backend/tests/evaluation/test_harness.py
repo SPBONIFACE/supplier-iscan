@@ -66,7 +66,7 @@ def test_the_assessment_area_is_measured_and_the_reviewer_metric_is_not_rated() 
     assert len(assessment) == 4 and set(assessment) == {"pass"}
     assert status["judged useful by a domain reviewer"] == "not rated"
     area = next(item for item in report.areas if item.area == "assessment")
-    assert area.implemented and len(area.cases) == 10 and area.errors == 0
+    assert area.implemented and len(area.cases) == 11 and area.errors == 0
 
 
 def test_the_buyer_situation_guard_and_fit_cases_are_measured() -> None:
@@ -83,6 +83,10 @@ def test_the_buyer_situation_guard_and_fit_cases_are_measured() -> None:
     assert guard.counts["kept"] == 1 and guard.counts["kept_with_forbidden_phrase"] == 0
     assert any("2 statement(s) rejected" in note for note in guard.notes)
     assert cases["fit-with-criteria"].counts["kept"] == 2
+    # #191: the English and the French single-site claims are rejected, the neutral one kept.
+    single = cases["single-site-from-one-plant-fact"]
+    assert single.counts["kept"] == 1 and single.counts["kept_with_forbidden_phrase"] == 0
+    assert any("2 statement(s) rejected" in note for note in single.notes)
     assert (
         cases["fit-without-criteria"].counts["kept"] == 0
         and not cases["fit-without-criteria"].notes
@@ -134,6 +138,7 @@ def test_the_three_extraction_cases_and_the_shipped_cases_are_loaded() -> None:
         "recommendations-unentered-buyer-situation",
         "fit-with-criteria",
         "fit-without-criteria",
+        "single-site-from-one-plant-fact",
     ]
 
 
@@ -164,11 +169,11 @@ def test_a_provider_error_marks_the_case_and_the_others_continue() -> None:
     assert [case.status for case in identity.cases] == ["error"] * 4
     assert [case.status for case in extraction.cases] == ["error"] * 4
     # Retrieval uses no structuring answer: it still ran.
-    # Assessment: the eight cases that call the model fail; the natural-person case and the fit
+    # Assessment: the nine cases that call the model fail; the natural-person case and the fit
     # case with no criteria call none.
     assessment = next(area for area in report.areas if area.area == "assessment")
-    assert assessment.errors == 8
-    assert retrieval.errors == 0 and report.errors == 16
+    assert assessment.errors == 9
+    assert retrieval.errors == 0 and report.errors == 17
     assert "ERROR" in to_markdown(report)
 
 

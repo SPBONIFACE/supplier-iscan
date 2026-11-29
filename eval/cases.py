@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-CASE_SET_VERSION = "2026-11-28.1"
+CASE_SET_VERSION = "2026-11-29.1"
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTRACTION_FILE = ROOT / "eval" / "cases" / "extraction.json"

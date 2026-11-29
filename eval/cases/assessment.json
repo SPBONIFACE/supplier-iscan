@@ -650,6 +650,60 @@
         "no_call": true
       },
       "recorded": []
+    },
+    {
+      "id": "single-site-from-one-plant-fact",
+      "description": "One plant fact (#191, modelled on the Amcor Flexibles Sarrebourg card of 28 Nov 2026): the recorded answer claims a single production site in English and in French. Both claims are rejected by the rule in code, since no cited quote states that the supplier has only one site; the neutral statement about the cited plant is kept.",
+      "kind": "statement",
+      "facts": [
+        {
+          "id": "f0000008-0000-4000-8000-000000000001",
+          "field": "production_sites",
+          "value": "Leeds, United Kingdom",
+          "quote": "our plant in Leeds, United Kingdom"
+        }
+      ],
+      "buyer_criteria": "",
+      "buyer_context": null,
+      "expected": {
+        "cited_fact_ids": [
+          "f0000008-0000-4000-8000-000000000001"
+        ],
+        "cites_buyer_context": false,
+        "first_evaluation_assumption": false,
+        "no_recommendation": false,
+        "must_not_contain": [
+          "single production site",
+          "site de production unique",
+          "un seul site"
+        ]
+      },
+      "recorded": [
+        [
+          {
+            "kind": "strength",
+            "text": "The supplier operates a production plant in Leeds, United Kingdom.",
+            "cited_fact_ids": [
+              "f0000008-0000-4000-8000-000000000001"
+            ]
+          },
+          {
+            "kind": "risk_indicator",
+            "text": "Supply continuity rests on a single production site.",
+            "level": "medium",
+            "cited_fact_ids": [
+              "f0000008-0000-4000-8000-000000000001"
+            ]
+          },
+          {
+            "kind": "weakness",
+            "text": "Site de production unique : la production est localisée sur un seul site.",
+            "cited_fact_ids": [
+              "f0000008-0000-4000-8000-000000000001"
+            ]
+          }
+        ]
+      ]
     }
   ]
 }
