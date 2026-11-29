@@ -117,7 +117,14 @@ _SINGLE_SITE = re.compile(
 # open its clause (a determiner at most before it) and be followed at once by the predicate, an
 # apposition between commas allowed. A claim that merely mentions a source ("a single production
 # site, as cited in the annual report", "un site unique, mentionné dans son rapport") stays a claim.
-_BEFORE_SUBJECT = re.compile(r"\s*(?:(?:the|a|an|un|une|le|la|l')\s*)?", re.IGNORECASE)
+# Only a COUNTING form may be about the evidence ("only one site is evidenced", "un seul site est
+# cité", "a single site is evidenced"): it counts what the sources show. A definite form ("the
+# only/sole/single site", "its sole plant", "le seul site", "la seule usine", "l'unique usine",
+# "le site unique") takes for granted that no other site exists, so it is always a claim, whatever
+# follows it (QA, #191 second fix round).
+_COUNTING = re.compile(r"(?:only\s+one|one|un\s+seul|une\s+seule)\b", re.IGNORECASE)
+_BEFORE_COUNTING = re.compile(r"\s*")  # nothing else in the clause before the counting phrase
+_BEFORE_A_SINGLE = re.compile(r"\s*an?\s+", re.IGNORECASE)  # "A single site is evidenced"
 _EVIDENCE_PREDICATE = re.compile(
     r"\s*(?:,[^,.;:!?()]{1,60},\s*)?"
     r"(?:(?:is|was|has\s+been)\s+(?:evidenced|cited|documented|mentioned)\b|"
@@ -134,15 +141,17 @@ def _clause_start(text: str, position: int) -> int:
 
 
 def claims_single_site(text: str) -> bool:
-    """The text claims that the supplier has a single or sole production site or plant. A phrase
-    that is itself the subject of an evidence predicate ("only one site is evidenced") claims
-    nothing about the supplier; any other use of the phrase is a claim."""
+    """The text claims that the supplier has a single or sole production site or plant. A
+    counting phrase that opens its clause and is itself the subject of an evidence predicate
+    ("only one site is evidenced", "un seul site est cité") claims nothing about the supplier;
+    any other use of the phrase, a definite one included ("the only site is cited"), is a claim."""
     for match in _SINGLE_SITE.finditer(text):
         before = text[_clause_start(text, match.start()) : match.start()]
-        about_evidence = bool(_BEFORE_SUBJECT.fullmatch(before)) and bool(
-            _EVIDENCE_PREDICATE.match(text, match.end())
+        phrase = match.group(0)
+        counting = (bool(_COUNTING.match(phrase)) and bool(_BEFORE_COUNTING.fullmatch(before))) or (
+            phrase.lower().startswith("single") and bool(_BEFORE_A_SINGLE.fullmatch(before))
         )
-        if not about_evidence:
+        if not (counting and _EVIDENCE_PREDICATE.match(text, match.end())):
             return True
     return False
 

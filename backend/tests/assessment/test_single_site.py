@@ -55,8 +55,34 @@ CLAIMS_WITH_A_SOURCE = [
     "Le fournisseur dispose d'un site unique, mentionné dans son rapport annuel.",
     "Single-site supplier, evidenced by its website.",
     "The supplier has only one plant that is cited in the sources.",
+    # A definite form takes the single site for granted, whatever follows (QA, second round).
+    "The only production site, Leeds, is cited in the annual report.",
+    "The sole plant, Leeds, is documented in the annual report.",
+    "The single production site is mentioned in the annual report.",
+    "Le seul site de production, Sarrebourg, est mentionné dans le rapport annuel.",
+    "Le site unique, Sarrebourg, est cité dans le rapport annuel.",
+    "L'unique usine est citée dans le rapport annuel.",
+    "Its sole production site, Leeds, is cited in the annual report.",
+    "La seule usine est citée dans le rapport annuel.",
+]
+# The evidence-gap wording QA checked in the second round: counting what the sources show.
+EVIDENCE_GAPS = [
+    "Only one production site, Leeds, is evidenced; the second-site criterion cannot be assessed.",
+    "Only one production site appears in the public evidence found.",
+    "Only one plant is cited in the sources found.",
+    "Only one site is documented; other sites may exist.",
+    "Whether other sites exist is unknown: only one production site is evidenced.",
+    "Only one production site, Leeds, has been cited in the public sources.",
+    "Un seul site est cité dans les sources.",
+    "Seul un site est cité dans les sources.",
+    "Un seul site de production, Sarrebourg, est mentionné ; les autres sont inconnus.",
+    "Une seule usine est mentionnée dans les sources.",
+    "Une seule usine apparaît dans les sources.",
+    "Un seul site figure dans les sources publiques.",
+    "A single production site is evidenced in the public sources.",
 ]
 NEUTRAL = [
+    *EVIDENCE_GAPS,
     "The supplier operates a production plant in Sarrebourg, France.",
     "Only one production site, Leeds, is evidenced; the second-site criterion cannot be assessed.",
     "Only one production site appears in the public evidence found.",
