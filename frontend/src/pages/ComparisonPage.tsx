@@ -423,16 +423,13 @@ function Cell({
   tabIndex: 0 | -1;
   onFocus: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const noteId = useId();
-  const quote = useQuoteToggle();
+  const { t } = useTranslation();
   const cell = useRef<HTMLTableCellElement>(null);
   const { run } = item;
-  const fact = item.facts.find((candidate) => candidate.field === field.id);
-  const evidence = fact && fact.status !== "not_found" ? fact : null;
-  const verify = field.certification
-    ? (safeHttpUrl(fact?.verification_url ?? null) ?? IAF_CERTSEARCH_URL)
-    : null;
+  // A list field (#230) has one fact per entry, in entry order; any other field at most one.
+  const facts = item.facts.filter((candidate) => candidate.field === field.id);
+  const fact = facts[0];
+  const entries = facts.filter((candidate) => candidate.status !== "not_found");
 
   const body = () => {
     if (IN_PROGRESS.includes(run.status)) {
@@ -451,51 +448,18 @@ function Cell({
         </span>
       );
     }
-    if (!evidence) return <div className="missing">{t("card.noEvidence")}</div>;
+    if (entries.length === 0) return <div className="missing">{t("card.noEvidence")}</div>;
+    if (entries.length === 1 && entries[0]) {
+      return <Entry evidence={entries[0]} field={field} compact={compact} />;
+    }
+    // Two or more entries (mock-up 230-comparison-production-sites): the count, then every entry with
+    // its own source chip, status and byline. No ranking.
     return (
       <>
-        <div className="val">
-          <Redacted text={evidence.value ?? ""} />
-        </div>
-        {evidence.status === "corrected" && evidence.original_value ? (
-          <div className="orig">
-            {t("card.originalValue")} <Redacted text={evidence.original_value} />
-          </div>
-        ) : null}
-        <div className="cm">
-          {evidence.quote ? (
-            <SourceChip
-              fact={evidence}
-              compact
-              noteId={noteId}
-              open={quote.open}
-              onToggle={quote.toggle}
-              chipRef={quote.chip}
-            />
-          ) : null}
-          <StatusBadge status={evidence.status as BadgeStatus} />
-          <SourceTypeLabel type={evidence.source_type} />
-          <GroupLevelLabel name={evidence.group_level} />
-          {evidence.quote_redacted ? <span className="ev">{t("card.redactedExtract")}</span> : null}
-          {verify ? <ExternalLink href={verify}>{t("card.verifyIaf")}</ExternalLink> : null}
-        </div>
-        {!compact && evidence.status !== "proposed" && evidence.reviewed_at ? (
-          <span className="byline">
-            {t(`card.review.by.${evidence.status as "approved" | "corrected"}`, {
-              who: evidence.reviewed_by_email ?? t("card.review.aMember"),
-              date: formatDate(evidence.reviewed_at, i18n.language),
-            })}
-          </span>
-        ) : null}
-        {quote.open && evidence.quote ? (
-          <QuoteBlock
-            fact={evidence}
-            fieldLabel={field.label}
-            noteId={noteId}
-            onClose={quote.close}
-            headingRef={quote.heading}
-          />
-        ) : null}
+        <span className="meta">{t("card.entries", { count: entries.length })}</span>
+        {entries.map((evidence) => (
+          <Entry key={evidence.id} evidence={evidence} field={field} compact={compact} />
+        ))}
       </>
     );
   };
@@ -520,5 +484,69 @@ function Cell({
     >
       {body()}
     </td>
+  );
+}
+
+/** One value of a cell: the value, its status, its source chip and labels, its byline, its quote. */
+function Entry({
+  evidence,
+  field,
+  compact,
+}: {
+  evidence: Fact;
+  field: ProfileField;
+  compact: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const noteId = useId();
+  const quote = useQuoteToggle();
+  const verify = field.certification
+    ? (safeHttpUrl(evidence.verification_url ?? null) ?? IAF_CERTSEARCH_URL)
+    : null;
+  return (
+    <>
+      <div className="val">
+        <Redacted text={evidence.value ?? ""} />
+      </div>
+      {evidence.status === "corrected" && evidence.original_value ? (
+        <div className="orig">
+          {t("card.originalValue")} <Redacted text={evidence.original_value} />
+        </div>
+      ) : null}
+      <div className="cm">
+        {evidence.quote ? (
+          <SourceChip
+            fact={evidence}
+            compact
+            noteId={noteId}
+            open={quote.open}
+            onToggle={quote.toggle}
+            chipRef={quote.chip}
+          />
+        ) : null}
+        <StatusBadge status={evidence.status as BadgeStatus} />
+        <SourceTypeLabel type={evidence.source_type} />
+        <GroupLevelLabel name={evidence.group_level} />
+        {evidence.quote_redacted ? <span className="ev">{t("card.redactedExtract")}</span> : null}
+        {verify ? <ExternalLink href={verify}>{t("card.verifyIaf")}</ExternalLink> : null}
+      </div>
+      {!compact && evidence.status !== "proposed" && evidence.reviewed_at ? (
+        <span className="byline">
+          {t(`card.review.by.${evidence.status as "approved" | "corrected"}`, {
+            who: evidence.reviewed_by_email ?? t("card.review.aMember"),
+            date: formatDate(evidence.reviewed_at, i18n.language),
+          })}
+        </span>
+      ) : null}
+      {quote.open && evidence.quote ? (
+        <QuoteBlock
+          fact={evidence}
+          fieldLabel={field.label}
+          noteId={noteId}
+          onClose={quote.close}
+          headingRef={quote.heading}
+        />
+      ) : null}
+    </>
   );
 }

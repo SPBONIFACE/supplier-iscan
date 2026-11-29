@@ -287,7 +287,43 @@ type FactRowProps = {
   nav?: RowNav;
   /** Review actions (#36); without them the row is read-only. */
   review?: ReviewControls;
+  /**
+   * The position of the fact among the entries of a list field (#230, mock-up 230-card-production-sites):
+   * the label on the first row only, with the count when there are 2 or more; the next rows leave the
+   * label cell empty and name their position for assistive technology.
+   */
+  entry?: { n: number; total: number };
 };
+
+/** The label cell of a fact row: the field label, or the position of a later entry of a list field. */
+function FieldLabel({
+  id,
+  label,
+  position,
+  count,
+  concernsPeople,
+}: {
+  id: string;
+  label: string;
+  position: string | null;
+  count: number;
+  concernsPeople: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className="f-label" id={id}>
+      {position ? (
+        <span className="vh">{position}</span>
+      ) : (
+        <>
+          {label}
+          {count > 1 ? <span className="f-hint">{t("card.entries", { count })}</span> : null}
+          {concernsPeople ? <span className="f-hint">{t("card.aboutPeople")}</span> : null}
+        </>
+      )}
+    </span>
+  );
+}
 
 /** The roving tab stop of one row of a FactList. */
 export type RowNav = { tabIndex: 0 | -1; onFocus: () => void };
@@ -343,10 +379,27 @@ export function FactRow({
   certification = false,
   nav,
   review,
+  entry,
 }: FactRowProps) {
   const { t } = useTranslation();
   const base = useId();
   const labelId = `${base}-label`;
+  const position =
+    entry && entry.n > 1
+      ? t("card.entryPosition", { label, n: entry.n, total: entry.total })
+      : null;
+  const count = entry?.total ?? 1;
+  // The name the review announces: a later entry of a list field says which one it is.
+  const reviewLabel = position ?? label;
+  const labelCell = (
+    <FieldLabel
+      id={labelId}
+      label={label}
+      position={position}
+      count={count}
+      concernsPeople={concernsPeople}
+    />
+  );
   const noteId = `${base}-note`;
   const quote = useQuoteToggle();
   const notes = useNotes();
@@ -367,10 +420,7 @@ export function FactRow({
         tabIndex={nav?.tabIndex}
         onFocus={nav?.onFocus}
       >
-        <span className="f-label" id={labelId}>
-          {label}
-          {concernsPeople ? <span className="f-hint">{t("card.aboutPeople")}</span> : null}
-        </span>
+        {labelCell}
         <div className="f-main">
           {notCovered ? (
             <span className="not-covered-field">{t("card.notCoveredField")}</span>
@@ -406,7 +456,7 @@ export function FactRow({
             {review ? (
               <FactReviewBar
                 fact={evidence}
-                label={label}
+                label={reviewLabel}
                 review={review}
                 focusRow={() => row.current?.focus()}
               />
@@ -426,10 +476,7 @@ export function FactRow({
       tabIndex={nav?.tabIndex}
       onFocus={nav?.onFocus}
     >
-      <span className="f-label" id={labelId}>
-        {label}
-        {concernsPeople ? <span className="f-hint">{t("card.aboutPeople")}</span> : null}
-      </span>
+      {labelCell}
       <div className="f-main">
         {notCovered ? (
           <span className="not-covered-field">{t("card.notCoveredField")}</span>
@@ -466,7 +513,7 @@ export function FactRow({
         {review && evidence ? (
           <FactReviewBar
             fact={evidence}
-            label={label}
+            label={reviewLabel}
             review={review}
             focusRow={() => row.current?.focus()}
           />

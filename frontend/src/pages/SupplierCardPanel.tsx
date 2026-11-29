@@ -5,6 +5,7 @@
 // value carries the number of its source; the quote opens under the value. The deletion date (#45) is not
 // here.
 import {
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -31,6 +32,7 @@ import { FlagBanner } from "../components/FlagBanner";
 import { NotePanel, NoteRef, NotesProvider } from "../components/notes";
 import { LoadingIndicator, MessageBanner } from "../components/ui";
 import { type AssessmentStatement, api, type Fact, type ProfileField, type Run } from "../lib/api";
+import { fieldRows, groupFacts, hasEvidence } from "../lib/factGroups";
 import { countryName, formatDate } from "../lib/format";
 import {
   buildNoteIndex,
@@ -291,7 +293,8 @@ function CardBody({
     [inProgress, lockedId, reload, submit, t],
   );
   const nextProposed = facts.find((item) => item.status === "proposed");
-  const byField = useMemo(() => new Map(facts.map((fact) => [fact.field, fact])), [facts]);
+  // A list field (#230) has one fact per entry, in entry order; any other field at most one.
+  const byField = useMemo(() => groupFacts(facts), [facts]);
   const uncovered = new Set(run.uncovered_sections);
   const partial = run.status === "partial";
   const sectionLabel = (id: string): string =>
@@ -321,18 +324,20 @@ function CardBody({
       field,
       covered: !uncovered.has(sectionId) || byField.has(field.id),
     }));
-  // Recent events: the facts of the timeline fields, newest dated first, undated last.
+  // Recent events: the facts of the timeline fields (each entry of a list field is one), newest dated
+  // first, undated last.
   const events = useMemo(
     () =>
       sortTimeline(
         factFields
           .filter(({ field }) => field.timeline)
-          .flatMap(({ field }) => {
-            const fact = byField.get(field.id);
-            return fact && fact.status !== "not_found" && fact.value
-              ? [{ item: { field, fact }, date: readEventDate(fact.value) }]
-              : [];
-          }),
+          .flatMap(({ field }) =>
+            (byField.get(field.id) ?? []).flatMap((fact) =>
+              fact.status !== "not_found" && fact.value
+                ? [{ item: { field, fact }, date: readEventDate(fact.value) }]
+                : [],
+            ),
+          ),
       ),
     [factFields, byField],
   );
@@ -343,24 +348,23 @@ function CardBody({
     const items = [...(assessment.assessment?.items ?? [])].sort(
       (a, b) => STATEMENT_ORDER.indexOf(a.kind) - STATEMENT_ORDER.indexOf(b.kind),
     );
+    const entriesOf = (field: ProfileField): Fact[] => byField.get(field.id) ?? [];
     return buildNoteIndex([
       ...factFields
         .filter(({ field }) => field.key_figure)
-        .map(({ field }) => byField.get(field.id)),
+        .flatMap(({ field }) => entriesOf(field)),
       ...factFields
         .filter(({ field }) => field.header_detail)
-        .map(({ field }) => byField.get(field.id)),
+        .flatMap(({ field }) => entriesOf(field)),
       ...items.flatMap((item) => item.cited_fact_ids.map((id) => byId.get(id))),
       ...events.map((entry) => entry.item.fact),
-      ...factFields.map(({ field }) => byField.get(field.id)),
+      ...factFields.flatMap(({ field }) => entriesOf(field)),
     ]);
   }, [facts, assessment.assessment, events, factFields, byField]);
 
   if (!hasProfile(run)) return null;
-  const found = factFields.filter(({ field }) => {
-    const fact = byField.get(field.id);
-    return fact && fact.status !== "not_found";
-  }).length;
+  // A list field counts once among the fields (#230).
+  const found = factFields.filter(({ field }) => hasEvidence(byField.get(field.id))).length;
 
   return (
     <NotesProvider index={index}>
@@ -497,18 +501,21 @@ function CardBody({
                         ) : (
                           <FactList label={section.label}>
                             {(nav) =>
-                              fields.map((field, position) => (
-                                <FactRow
-                                  key={field.id}
-                                  label={field.label}
-                                  fact={byField.get(field.id) ?? null}
-                                  notCovered={sectionUncovered && !byField.has(field.id)}
-                                  concernsPeople={field.concerns_people}
-                                  certification={field.certification}
-                                  nav={nav(position)}
-                                  review={review}
-                                />
-                              ))
+                              fieldRows(fields, byField).map(
+                                ({ field, fact, n, total }, position) => (
+                                  <FactRow
+                                    key={fact?.id ?? field.id}
+                                    label={field.label}
+                                    fact={fact}
+                                    notCovered={sectionUncovered && !byField.has(field.id)}
+                                    concernsPeople={field.concerns_people}
+                                    certification={field.certification}
+                                    nav={nav(position)}
+                                    review={review}
+                                    entry={{ n, total }}
+                                  />
+                                ),
+                              )
                             }
                           </FactList>
                         )}
@@ -528,16 +535,48 @@ function CardBody({
 
 type Figure = { field: ProfileField; covered: boolean };
 
+/** The entries of a field that carry a value, in entry order (#230). */
+const evidenceOf = (byField: Map<string, Fact[]>, field: ProfileField): Fact[] =>
+  (byField.get(field.id) ?? []).filter((fact) => fact.status !== "not_found");
+
+/** The note slot of an entry: the field's own for the first, numbered for the next (#230). */
+const slotOf = (prefix: string, field: ProfileField, index: number): string =>
+  index === 0 ? `${prefix}-${field.id}` : `${prefix}-${field.id}-${index + 1}`;
+
+/** The values of a list field on one line, in entry order, separated by " · ", each with its note. */
+function JoinedValues({
+  entries,
+  field,
+  prefix,
+}: {
+  entries: Fact[];
+  field: ProfileField;
+  prefix: string;
+}) {
+  return (
+    <>
+      {entries.map((fact, index) => (
+        <Fragment key={fact.id}>
+          {index > 0 ? " · " : null}
+          <Redacted text={fact.value ?? ""} />
+          <NoteRef fact={fact} slot={slotOf(prefix, field, index)} field={field.label} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /** The key figures: a ruled band of selected facts, each with its status and its note number. */
-function KeyFigures({ figures, byField }: { figures: Figure[]; byField: Map<string, Fact> }) {
+function KeyFigures({ figures, byField }: { figures: Figure[]; byField: Map<string, Fact[]> }) {
   const { t } = useTranslation();
   return (
     <>
       <h2 className="vh">{t("card.keyFigures")}</h2>
       <dl className="kf" aria-label={t("card.keyFiguresHelp")}>
         {figures.map(({ field, covered }) => {
-          const fact = byField.get(field.id);
-          const evidence = fact && fact.status !== "not_found" ? fact : null;
+          const entries = evidenceOf(byField, field);
+          const fact = byField.get(field.id)?.[0];
+          const evidence = entries.length === 1 ? (entries[0] ?? null) : null;
           const slot = `fig-${field.id}`;
           const verify = field.certification
             ? (safeHttpUrl(fact?.verification_url ?? null) ?? IAF_CERTSEARCH_URL)
@@ -549,6 +588,10 @@ function KeyFigures({ figures, byField }: { figures: Figure[]; byField: Map<stri
                 {!covered ? (
                   <span className="v sm">
                     <span className="not-covered-field">{t("card.notCoveredField")}</span>
+                  </span>
+                ) : entries.length > 1 ? (
+                  <span className="v sm">
+                    <JoinedValues entries={entries} field={field} prefix="fig" />
                   </span>
                 ) : evidence ? (
                   <>
@@ -577,36 +620,45 @@ function KeyFigures({ figures, byField }: { figures: Figure[]; byField: Map<stri
           );
         })}
       </dl>
-      {figures.map(({ field }) => {
-        const fact = byField.get(field.id);
-        return fact && fact.status !== "not_found" ? (
-          <NotePanel key={field.id} fact={fact} slot={`fig-${field.id}`} field={field.label} />
-        ) : null;
-      })}
+      {figures.flatMap(({ field }) =>
+        evidenceOf(byField, field).map((fact, index) => (
+          <NotePanel
+            key={fact.id}
+            fact={fact}
+            slot={slotOf("fig", field, index)}
+            field={field.label}
+          />
+        )),
+      )}
     </>
   );
 }
 
-/** Fields flagged `header_detail`, as label and value under the band (head office, group, ...). */
-function HeaderDetails({ details, byField }: { details: Figure[]; byField: Map<string, Fact> }) {
+/** Fields flagged `header_detail`, as label and value under the band (head office, group, ...). A list
+ * field shows its values in entry order, separated by " · ", each with its note (#230). */
+function HeaderDetails({ details, byField }: { details: Figure[]; byField: Map<string, Fact[]> }) {
   const { t } = useTranslation();
   return (
     <dl className="trio">
       {details.map(({ field, covered }) => {
-        const fact = byField.get(field.id);
-        const evidence = fact && fact.status !== "not_found" ? fact : null;
-        const slot = `hd-${field.id}`;
+        const entries = evidenceOf(byField, field);
         return (
           <div key={field.id}>
             <dt className="lab">{field.label}</dt>
             <dd>
               {!covered ? (
                 <span className="not-covered-field">{t("card.notCoveredField")}</span>
-              ) : evidence ? (
+              ) : entries.length > 0 ? (
                 <>
-                  <Redacted text={evidence.value ?? ""} />
-                  <NoteRef fact={evidence} slot={slot} field={field.label} />
-                  {evidence ? <NotePanel fact={evidence} slot={slot} field={field.label} /> : null}
+                  <JoinedValues entries={entries} field={field} prefix="hd" />
+                  {entries.map((fact, index) => (
+                    <NotePanel
+                      key={fact.id}
+                      fact={fact}
+                      slot={slotOf("hd", field, index)}
+                      field={field.label}
+                    />
+                  ))}
                 </>
               ) : (
                 <span className="missing">{t("card.noEvidence")}</span>
