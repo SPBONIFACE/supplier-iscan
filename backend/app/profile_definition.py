@@ -40,6 +40,9 @@ class FieldDefinition:
     # A value of the confirmed legal entity alone: a passage about another entity of its group
     # never fills it (spec F3, #209). Meaningful on a `fact` field only.
     entity_specific: bool = False
+    # Still empty after extraction, it is looked for by the targeted search for empty fields
+    # (spec F3, #191). Meaningful on a `fact` field only; never exposed in the API.
+    gap_search: bool = False
 
 
 @dataclass(frozen=True)
@@ -113,6 +116,7 @@ def load_profile_definition(path: Path | None = None) -> ProfileDefinition:
                         header_detail=f.get("header_detail", False),
                         timeline=f.get("timeline", False),
                         entity_specific=f.get("entity_specific", False),
+                        gap_search=f.get("gap_search", False),
                     )
                     for f in s["fields"]
                 ),

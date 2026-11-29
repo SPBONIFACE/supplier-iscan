@@ -46,7 +46,8 @@
           "labels": { "en": "Production sites", "fr": "Sites de production" },
           "kind": "fact",
           "extraction_hint": "The locations (city and country) of the production sites.",
-          "header_detail": true
+          "header_detail": true,
+          "gap_search": true
         },
         {
           "id": "main_products",
@@ -69,7 +70,8 @@
           "kind": "fact",
           "extraction_hint": "A quality management certification the company states it holds, with the standard named.",
           "certification": true,
-          "key_figure": true
+          "key_figure": true,
+          "gap_search": true
         },
         {
           "id": "environmental_management",
@@ -80,7 +82,8 @@
           "kind": "fact",
           "extraction_hint": "An environmental management certification the company states it holds, with the standard named.",
           "certification": true,
-          "key_figure": true
+          "key_figure": true,
+          "gap_search": true
         }
       ]
     },
