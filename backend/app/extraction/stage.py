@@ -60,6 +60,7 @@ from app.extraction.source_type import (
     host_of,
     is_official_register,
     registry_domains,
+    through_website,
 )
 from app.limits.budget import RunBudgetExhausted
 from app.llm_schemas import FieldExtraction, FieldExtractionAnswer
@@ -104,6 +105,8 @@ class SourceText:
     # harness) the text never passed the detector and `ask` uses the full gate on it.
     stored: StoredSourceText | None = field(repr=False, default=None)
     content_type: str = "text/html"
+    # The page that linked to this source (a PDF), when the collection recorded it.
+    linked_from_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -151,6 +154,14 @@ class Supplier:
         own = host_of(source.url)
         return bool(host and own and _is_own(own, host))
 
+    def via_group_website(self, source: SourceText) -> bool:
+        """Whether the source was reached through the group's website for an entity without a
+        website of its own (#229): a page of the group's website, which the collection crawls in
+        that case, or a PDF linked from one, wherever hosted. It is the group's own claim."""
+        if self.website or not self.group_name or self.natural_person:
+            return False
+        return through_website(source.url, self.group_website, source.linked_from_url)
+
     def names_entity(self, source: SourceText) -> bool:
         return self._entity_in(source.folded)
 
@@ -197,7 +208,11 @@ class Supplier:
     def group_level(self, source: SourceText) -> str | None:
         """The group's name when the source names the group and not the entity (#195). A page of
         the entity's own website is about the entity, whatever it names (unless the quote's
-        passage names another entity of the group: `other_entity`, applied first)."""
+        passage names another entity of the group: `other_entity`, applied first). A source
+        reached through the group's website (`via_group_website`) is the group's, whatever it
+        names."""
+        if self.via_group_website(source):
+            return self.group_name
         if not self.group_name or self.natural_person or self.names_entity(source):
             return None
         own = host_of(self.website) if self.website else None
@@ -319,7 +334,10 @@ def judge(
         group: str | None = other
     else:
         group = supplier.group_level(source) if supplier is not None else None
-    if group is not None and supplier is not None and supplier.group_website:
+    if supplier is not None and supplier.via_group_website(source):
+        # Reached through the group's website (#229): the group's own claim, never third-party.
+        source = replace(source, source_type="supplier_claim")
+    elif group is not None and supplier is not None and supplier.group_website:
         own = host_of(supplier.group_website)
         host = host_of(source.url)
         if own and host and _is_own(host, own):
@@ -680,6 +698,12 @@ def _load(
         )
         website = identity.website if identity else None
         registry_hosts = registry_domains(identity.registry_ids if identity else None)
+        # The group's website types its sources only for an entity of a group (#195, #229).
+        group_website = (
+            identity.group_website
+            if identity and identity.group_name and not identity.natural_person
+            else None
+        )
         rows = list(
             db.scalars(
                 select(Source)
@@ -701,11 +725,15 @@ def _load(
                     website,
                     registry_hosts,
                     urls.get(row.linked_from_source_id) if row.linked_from_source_id else None,
+                    group_website,
                 ),
                 publisher=host_of(row.url) or row.url[:300],
                 normalised=normalise(row.redacted_text),
                 folded=fold(row.redacted_text),
                 content_type=row.content_type,
+                linked_from_url=(
+                    urls.get(row.linked_from_source_id) if row.linked_from_source_id else None
+                ),
             )
             for row in rows
         ]

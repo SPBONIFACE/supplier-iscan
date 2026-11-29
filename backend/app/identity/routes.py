@@ -19,8 +19,15 @@ from app.countries import code_for_name, normalise_code
 from app.db import DbSession, utc_now
 from app.errors import InvalidField
 from app.http_client import FetchError, normalise_url
-from app.identity.agent import IdentityAgent, hint_url
-from app.identity.candidates import STATED_COUNTRY, unique_active_lei
+from app.identity.agent import IdentityAgent, checked_hint, hint_url
+from app.identity.candidates import (
+    STATED_COUNTRY,
+    entry_from_registry,
+    group_for,
+    own_website,
+    unique_active_lei,
+    without_website_hint,
+)
 from app.identity.services import IdentityServices, build_identity_services
 from app.identity.strings import disclosure_text
 from app.models import IdentitySession, SupplierIdentity
@@ -96,7 +103,7 @@ class IdentityCandidateOut(BaseModel):
     sector: str | None
     description: str | None
     found_in: list[Literal["gleif", "wikidata", "website", "web"]]
-    given_by_buyer: list[Literal["country", "sector"]] = []
+    given_by_buyer: list[Literal["country", "sector", "website"]] = []
     identifiers: list[IdentifierOut]
 
 
@@ -329,18 +336,33 @@ def confirm_identity(
         entry = {**entry, "lei": unique_active_lei(entry, session.candidates)}
     # The parent group (#195), kept with the identity: another entity, never the candidate itself.
     parent = None if entry["natural_person"] else _agent(request).parent_of(session, entry)
+    group_name = parent.legal_name if parent else None
+    group_website = parent.candidate.website if parent else None
+    website = own_website(entry)
+    hint = checked_hint(session)  # the check made in the chat; none is made here
+    if not website and hint:
+        # The buyer's website (#229): the group's when it belongs to the entity's group (the GLEIF
+        # parent's name and website win), else the entity's own. A natural person is never a group.
+        known = [*session.candidates, *([entry_from_registry(parent.candidate)] if parent else [])]
+        company = group_for(entry, known, hint)
+        if company is None:
+            website = hint
+        else:
+            candidate = without_website_hint(entry)["candidate"]
+            group_name = group_name or company["candidate"]["legal_name"]
+            group_website = group_website or hint
     identity = scope.new(
         SupplierIdentity,
         legal_name=candidate["legal_name"][:300],
-        website=candidate["website"],
+        website=website,
         country=country,
         sector=(candidate["sector"] or None) and candidate["sector"][:200],
         registry_ids={key: entry[key] for key in ("lei", "wikidata_id") if entry.get(key)},
         natural_person=bool(entry["natural_person"]),
         # Only for a natural person, and only what the registry gave; never in a response.
         registered_address=_stored_address(entry),
-        group_name=parent.legal_name[:300] if parent else None,
-        group_website=parent.candidate.website if parent else None,
+        group_name=group_name[:300] if group_name else None,
+        group_website=group_website[:2000] if group_website else None,
         confirmed_by=scope.principal.user_id,
         confirmed_at=now,
     )

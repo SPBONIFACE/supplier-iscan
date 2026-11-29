@@ -1976,11 +1976,11 @@ components:
             type: string
             enum: [gleif, wikidata, website, web]
         given_by_buyer:
-          description: The fields of this candidate filled from the buyer's hints because no source gave them. The interface shows them as given by the buyer, never as found in a source. A value from a registry or a website is never in this list.
+          description: The fields of this candidate filled from the buyer's hints because no source gave them (country, sector, website). The interface shows them as given by the buyer, never as found in a source. A value from a registry or a website is never in this list.
           type: array
           items:
             type: string
-            enum: [country, sector]
+            enum: [country, sector, website]
         identifiers:
           type: array
           items:

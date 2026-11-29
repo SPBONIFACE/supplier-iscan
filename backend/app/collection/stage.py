@@ -153,7 +153,12 @@ def make_collection_stage(
 
             collector = Collector(fetcher, limits, store, check_stop=context.check_stop)
             result = collector.collect(
-                record.website, record.legal_name, retriever, record.group_name
+                record.website,
+                record.legal_name,
+                retriever,
+                record.group_name,
+                # Without a website of its own, the entity's group website is crawled (#229).
+                record.group_website,
             )
         with database.session() as db:
             run = db.get(ProfileRun, context.run_id)

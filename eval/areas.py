@@ -7,12 +7,16 @@ the #11 clients, the #55 prompt set and the #19 redaction gate.
 A case that hits a provider error is marked "error" and the others continue.
 """
 
+import ipaddress
 import json
+import socket
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
+
+import httpx2
 
 from app.assessment.rules import ASSUMPTION, BuyerContext, FactView
 from app.assessment.rules import Tally as AssessmentTally
@@ -97,6 +101,29 @@ class RecordedRegistries:
         )
 
 
+# A public address for the recorded host; never connected to (the transport answers).
+_RECORDED_ADDRESS = ipaddress.ip_address("93.184.215.14")
+
+
+def recorded_website(case: dict[str, Any]) -> GuardedClient:
+    """The buyer's website as the case records it (`website_check`: host, status, text), behind
+    the guarded client (#229: the hint is checked at session start). No network: the recorded host
+    resolves to a public address the mock transport answers for; any other host does not
+    resolve."""
+    check = case.get("website_check") or {}
+    host = check.get("host")
+
+    def resolve(name: str, port: int) -> list[Any]:
+        if host and name == host:
+            return [_RECORDED_ADDRESS]
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(int(check.get("status", 404)), text=str(check.get("text", "")))
+
+    return GuardedClient(resolver=resolve, inner_transport=httpx2.MockTransport(answer))
+
+
 def run_identity(case: dict[str, Any], context: Context) -> CaseResult:
     """Metrics: the confirmed company is the one proposed within three exchanges; no registry
     candidate is missing from the session after a search (a hint ranks, it never removes)."""
@@ -106,7 +133,7 @@ def run_identity(case: dict[str, Any], context: Context) -> CaseResult:
     ]
     providers = context.backend.providers(structuring=recorded)
     runner = AsyncRunner()
-    http = GuardedClient()
+    http = recorded_website(case)
     try:
         agent = IdentityAgent(
             context.prompts,

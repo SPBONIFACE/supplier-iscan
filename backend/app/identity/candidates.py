@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.countries import normalise_code
 from app.registries import RegistryCandidate
@@ -165,3 +166,95 @@ def with_hints(entry: dict[str, Any], country: str | None, sector: str | None) -
         given.append("sector")
     candidate["given_by_buyer"] = given
     return {**entry, "candidate": candidate}
+
+
+# --- the buyer's website hint (#229) -------------------------------------------------------------
+
+
+def _bare_host(url: str | None) -> str | None:
+    """The lower-case host of an address, without `www.`; None when it has none."""
+    if not url:
+        return None
+    try:
+        host = (urlsplit(url if "//" in url else "//" + url).hostname or "").lower().strip(".")
+    except ValueError:
+        return None
+    return host.removeprefix("www.") or None
+
+
+def own_website(entry: dict[str, Any]) -> str | None:
+    """The candidate's website as a source gave it: None when the buyer's hint filled it."""
+    candidate = entry["candidate"]
+    if "website" in (candidate.get("given_by_buyer") or []):
+        return None
+    website: str | None = candidate.get("website") or None
+    return website
+
+
+def without_website_hint(entry: dict[str, Any]) -> dict[str, Any]:
+    """The candidate as its sources gave it: a website filled from the hint is taken out."""
+    candidate = entry["candidate"]
+    given = list(candidate.get("given_by_buyer") or [])
+    if "website" not in given:
+        return entry
+    given.remove("website")
+    return {**entry, "candidate": {**candidate, "website": None, "given_by_buyer": given}}
+
+
+def is_group_of(entity: dict[str, Any], company: dict[str, Any], hint_url: str) -> bool:
+    """The group test of #229: `company` is the group of `entity` (a company without a website of
+    its own) to which the buyer's checked website `hint_url` belongs.
+
+    The company is another, non-natural-person entry; its comparable legal name is the first whole
+    words of the entity's and shorter than it ("Amcor" for "Amcor Flexibles Sarrebourg SAS", never
+    "Amcorp ..."); and its own website is on the hint's host (`www.` ignored), or it has none and
+    the first label of the hint's host, hyphens removed, is its comparable name without spaces."""
+    if entity.get("natural_person") or company.get("natural_person"):
+        return False
+    if entity["candidate"]["id"] == company["candidate"]["id"] or own_website(entity):
+        return False
+    hint_host = _bare_host(hint_url)
+    entity_words = comparable_name(entity["candidate"].get("legal_name") or "").split()
+    company_words = comparable_name(company["candidate"].get("legal_name") or "").split()
+    if not hint_host or not company_words or len(company_words) >= len(entity_words):
+        return False
+    if entity_words[: len(company_words)] != company_words:
+        return False
+    website = own_website(company)
+    if website:
+        return _bare_host(website) == hint_host
+    return hint_host.split(".")[0].replace("-", "") == "".join(company_words)
+
+
+def group_for(
+    entity: dict[str, Any], entries: list[dict[str, Any]], hint_url: str | None
+) -> dict[str, Any] | None:
+    """The first of `entries` that passes the group test for `entity`, as its sources gave it."""
+    if not hint_url:
+        return None
+    entity = without_website_hint(entity)
+    for other in entries:
+        company = without_website_hint(other)
+        if is_group_of(entity, company, hint_url):
+            return company
+    return None
+
+
+def fill_website_hint(entries: list[dict[str, Any]], hint_url: str | None) -> list[dict[str, Any]]:
+    """The candidates with the buyer's checked website filled where no source gave one, listed in
+    `given_by_buyer`; a candidate whose group the website belongs to keeps no website. The order
+    is unchanged; a website filled from an earlier hint is taken out first, so the fill follows the
+    current hint (none: nothing is filled)."""
+    plain = [without_website_hint(entry) for entry in entries]
+    if not hint_url:
+        return plain
+    filled = []
+    for entry in plain:
+        if own_website(entry) or group_for(entry, plain, hint_url) is not None:
+            filled.append(entry)
+            continue
+        candidate = dict(entry["candidate"])
+        candidate["website"] = hint_url
+        candidate["given_by_buyer"] = [*(candidate.get("given_by_buyer") or []), "website"]
+        filled.append({**entry, "candidate": candidate})
+    return filled

@@ -15,8 +15,9 @@ export function CandidateCard({
 }) {
   const { t, i18n } = useTranslation();
   const none = t("identity.notGiven");
-  // A value filled from the buyer's hints is labelled as such, never as found in a source (#187).
-  const given = (field: "country" | "sector") =>
+  // A value filled from the buyer's hints is labelled as such, never as found in a source (#187,
+  // #229 for the website).
+  const given = (field: "country" | "sector" | "website") =>
     candidate.given_by_buyer.includes(field) ? ` (${t("identity.givenByYou")})` : "";
   return (
     <section className="cand" aria-label={title ?? candidate.legal_name}>
@@ -31,7 +32,10 @@ export function CandidateCard({
           </>
         ) : null}
         <dt>{t("identity.website")}</dt>
-        <dd className="mono">{candidate.website ?? none}</dd>
+        <dd className="mono">
+          {candidate.website ?? none}
+          {given("website")}
+        </dd>
         <dt>{t("identity.country")}</dt>
         <dd>
           {candidate.country ? countryName(candidate.country, i18n.language) : none}

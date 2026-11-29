@@ -188,6 +188,52 @@ describe("identity chat", () => {
     expect(screen.getByText("Plastic closures (Given by you)")).toBeTruthy();
   });
 
+  it("labels a website taken from the buyer's hint as given by the buyer", async () => {
+    const entity = candidate("wd:Q10", "Corvo Packaging SA", {
+      website: "https://corvo.example/",
+      given_by_buyer: ["website"],
+    });
+    mocks.getIdentitySession.mockResolvedValue(
+      ok(session([turn("t1", "proposal", "Is this the company?", "assistant", entity)])),
+    );
+    renderApp(CHAT);
+    expect(await screen.findByText("https://corvo.example/ (Given by you)")).toBeTruthy();
+  });
+
+  it("does not label a website found in a source", async () => {
+    mocks.getIdentitySession.mockResolvedValue(ok(session([proposal])));
+    renderApp(CHAT);
+    expect(await screen.findByText("ardentis-group.example")).toBeTruthy();
+    expect(screen.queryByText(/ardentis-group\.example \(Given by you\)/)).toBeNull();
+  });
+
+  it("opens the website field pre-filled with the buyer's website hint, which the buyer can change", async () => {
+    mocks.getIdentitySession.mockResolvedValue(
+      ok(
+        session([proposal], {
+          hints: { website: "https://amcor.example/", country: "FR", sector: null },
+        }),
+      ),
+    );
+    mocks.submitIdentityWebsite.mockResolvedValue(ok(session([proposal])));
+    renderApp(CHAT);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "None of these, enter the website" }),
+    );
+    const field = screen.getByLabelText("Supplier website");
+    expect(field).toHaveProperty("value", "https://amcor.example/");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "amcor-sarrebourg.example");
+    await userEvent.click(screen.getByRole("button", { name: "Use this website" }));
+    await waitFor(() =>
+      expect(mocks.submitIdentityWebsite).toHaveBeenCalledWith(
+        expect.any(String),
+        "amcor-sarrebourg.example",
+      ),
+    );
+  });
+
   it("keeps the confirmed identity when the run is refused, and says why", async () => {
     mocks.getIdentitySession.mockResolvedValue(ok(session([proposal])));
     mocks.confirmIdentity.mockResolvedValue(

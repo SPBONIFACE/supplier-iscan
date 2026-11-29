@@ -413,15 +413,22 @@ class Collector:
         legal_name: str,
         retrieve: RetrieveFn | None = None,
         group_name: str | None = None,
+        group_website: str | None = None,
     ) -> CollectionResult:
         """The ladder: the website (home page, its links, the sitemaps), then the retrieval
         provider's addresses (`retrieve`), all under one cap of attempts. `website` is None when
-        the identity has none."""
-        if website:
-            self._website_host = _host(website)
-            self._crawl_website(website)
-        website_texts = list(self._website_texts)
-        website_sources = len(self.result.sources)
+        the identity has none.
+
+        An entity without a website of its own whose parent group has one (#229): the group's
+        website is crawled in its place, the same way and within the same limits. Its pages are
+        the group's own claim, labelled at extraction (#195); they never confirm the entity's
+        identity, so the "identity to verify" rule is the one of an entity without a website."""
+        crawled = website or (group_website if group_name else None)
+        if crawled:
+            self._website_host = _host(crawled)
+            self._crawl_website(crawled)
+        website_texts = list(self._website_texts) if website else []
+        website_sources = len(self.result.sources) if website else 0
         if retrieve is not None and not self._requests_exhausted:
             self._retrieve(retrieve)
         # Identity (spec F1, owner decision D-065). Nothing found at all: the run ends
