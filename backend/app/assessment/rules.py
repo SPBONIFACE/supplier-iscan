@@ -15,6 +15,10 @@ quote can change a rule here.
 - It does not claim to rest on a buyer context that does not exist, and with no buyer context
   stored its text does not assert an existing relationship with the supplier ("your incumbent",
   "votre fournisseur actuel": a guard on the wording, #26).
+- It does not claim that the supplier has a single or sole production site or plant ("single
+  site", "only one plant", "site unique", "un seul site", "monosite"), unless the quote of a fact
+  it cites states it (#191): one site cited is evidence about that site, not evidence that no
+  other exists. A guard on the wording, like the one above.
 - An evidence gap on financial stability is never drafted by the model (the financial guidance
   writes that message, #26).
 - A recommendation kind other than `next_action` is kept once.
@@ -88,6 +92,68 @@ _BUYER_SITUATION = re.compile(
 def asserts_buyer_situation(text: str) -> bool:
     """The text asserts an existing relationship with the supplier (a guard, not a truth test)."""
     return bool(_BUYER_SITUATION.search(text))
+
+
+# Wording that claims the supplier has a single or sole production site or plant (spec F8, #191),
+# in English and French. One plant fact is evidence about that plant, not evidence that no other
+# exists: such a claim is kept only when a cited fact's quote itself states it. A guard on the
+# wording, not a test of truth.
+_SITE = r"(?:sites?|plants?|facilit(?:y|ies)|factor(?:y|ies)|works|locations?)"
+_SITE_FR = r"(?:sites?|usines?|unités?|établissements?|implantations?)"
+_SINGLE_SITE = re.compile(
+    rf"\b(?:single|sole|one\s+single|only\s+one|unique)[\s-]+"
+    rf"(?:(?:production|manufacturing|industrial)\s+)?{_SITE}\b|"
+    rf"\b(?:its|their|the|our)\s+only\s+(?:(?:production|manufacturing|industrial)\s+)?{_SITE}\b|"
+    rf"\bone\s+(?:(?:production|manufacturing)\s+)?{_SITE}\s+only\b|"
+    rf"\b{_SITE_FR}(?:\s+(?:de|d.)\s*(?:production|fabrication))?\s+uniques?\b|"
+    rf"\b(?:un\s+seul|une\s+seule|seule?s?|unique)\s+{_SITE_FR}"
+    r"(?:\s+(?:de|d.)\s*(?:production|fabrication))?\b|"
+    r"\bmono[\s-]?sites?\b",
+    re.IGNORECASE,
+)
+# Wording that keeps such a phrase about the evidence, not about the supplier: the phrase is the
+# SUBJECT of an evidence predicate ("Only one production site, Leeds, is evidenced", "only one
+# production site appears in the public evidence found", "un seul site est cité"). The phrase must
+# open its clause (a determiner at most before it) and be followed at once by the predicate, an
+# apposition between commas allowed. A claim that merely mentions a source ("a single production
+# site, as cited in the annual report", "un site unique, mentionné dans son rapport") stays a claim.
+# Only a COUNTING form may be about the evidence ("only one site is evidenced", "un seul site est
+# cité", "a single site is evidenced"): it counts what the sources show. A definite form ("the
+# only/sole/single site", "its sole plant", "le seul site", "la seule usine", "l'unique usine",
+# "le site unique") takes for granted that no other site exists, so it is always a claim, whatever
+# follows it (QA, #191 second fix round).
+_COUNTING = re.compile(r"(?:only\s+one|one|un\s+seul|une\s+seule)\b", re.IGNORECASE)
+_BEFORE_COUNTING = re.compile(r"\s*")  # nothing else in the clause before the counting phrase
+_BEFORE_A_SINGLE = re.compile(r"\s*an?\s+", re.IGNORECASE)  # "A single site is evidenced"
+_EVIDENCE_PREDICATE = re.compile(
+    r"\s*(?:,[^,.;:!?()]{1,60},\s*)?"
+    r"(?:(?:is|was|has\s+been)\s+(?:evidenced|cited|documented|mentioned)\b|"
+    r"(?:appears?|is\s+(?:named|found))\s+in\s+the\s+(?:public\s+)?(?:evidence|sources?)\b|"
+    r"(?:est|a\s+été)\s+(?:cité|citée|mentionné|mentionnée|attesté|attestée|documenté|documentée)"
+    r"(?![\w])|"
+    r"(?:apparaît|figure)\s+dans\s+les\s+(?:sources|preuves)\b)",
+    re.IGNORECASE,
+)
+
+
+def _clause_start(text: str, position: int) -> int:
+    return max(text.rfind(c, 0, position) for c in ".;:!?") + 1
+
+
+def claims_single_site(text: str) -> bool:
+    """The text claims that the supplier has a single or sole production site or plant. A
+    counting phrase that opens its clause and is itself the subject of an evidence predicate
+    ("only one site is evidenced", "un seul site est cité") claims nothing about the supplier;
+    any other use of the phrase, a definite one included ("the only site is cited"), is a claim."""
+    for match in _SINGLE_SITE.finditer(text):
+        before = text[_clause_start(text, match.start()) : match.start()]
+        phrase = match.group(0)
+        counting = (bool(_COUNTING.match(phrase)) and bool(_BEFORE_COUNTING.fullmatch(before))) or (
+            phrase.lower().startswith("single") and bool(_BEFORE_A_SINGLE.fullmatch(before))
+        )
+        if not (counting and _EVIDENCE_PREDICATE.match(text, match.end())):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -175,6 +241,11 @@ def check(
     cited = _cited_ok(statement, facts)
     if cited is None:
         return None
+    if claims_single_site(statement.text) and not any(
+        claims_single_site(facts[key].quote or "") for key in cited
+    ):
+        # "a single production site" from one plant fact: absence of evidence as a fact (#191).
+        return None
     is_gap = statement.kind == "evidence_gap"
     if not cited and not is_gap:
         return None
@@ -250,6 +321,7 @@ __all__ = [
     "Tally",
     "asserts_buyer_situation",
     "check",
+    "claims_single_site",
     "to_statement",
     "validate",
     "with_assumption",

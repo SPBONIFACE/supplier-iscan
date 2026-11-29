@@ -34,12 +34,18 @@
 - `COLLECT_RESERVED_INDEPENDENT` (6): page slots of `COLLECT_MAX_PAGES` kept for addresses outside
   the supplier's website; the website crawl stores at most `max_pages` minus this (never below 1).
 - `COLLECT_MAX_LINKED_PDFS` (3): PDFs followed per run from retrieved pages of other sites.
+- `COLLECT_GAP_SEARCH_URLS` (3): addresses read by the targeted search for empty fields (#191),
+  made once per run after the extraction when a field declared `gap_search` is still empty; 0
+  disables the search. It follows no linked PDF and sends at most 20 requests.
+- `COLLECT_GAP_SEARCH_RESERVE_EUR` (0.50): the targeted search runs only while the run's
+  recorded spend leaves this much of `RUN_BUDGET_EUR`, so that the assessment keeps its share.
 The request timeout is `FETCH_TIMEOUT_SECONDS` of the HTTP client (#15).
 """
 
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 
 from app.config import ConfigurationError
 from app.crawl.never_contact import host_matches
@@ -81,6 +87,8 @@ class CollectionSettings:
     retrieval_concurrency: int = 2
     low_value_hosts: tuple[str, ...] = LOW_VALUE_HOSTS
     never_contact_hosts: tuple[str, ...] = NEVER_CONTACT_HOSTS
+    gap_search_urls: int = 3
+    gap_search_reserve_eur: Decimal = Decimal("0.50")
 
     @property
     def crawl_pages(self) -> int:
@@ -118,6 +126,19 @@ def _host_list(env: Mapping[str, str], name: str, default: tuple[str, ...]) -> t
         return default
     names = (n.strip().lower().lstrip(".") for n in env[name].split(","))
     return tuple(dict.fromkeys(n for n in names if n))
+
+
+def _euros(env: Mapping[str, str], name: str, default: Decimal) -> Decimal:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = Decimal(raw)
+    except InvalidOperation as error:
+        raise ConfigurationError(f"{name} must be a number") from error
+    if not value.is_finite() or value < 0 or value > 100_000:
+        raise ConfigurationError(f"{name} is out of range")
+    return value
 
 
 def _concurrency(env: Mapping[str, str], default: int) -> int:
@@ -159,4 +180,8 @@ def load_collection_settings(environ: Mapping[str, str] | None = None) -> Collec
         retrieval_concurrency=_concurrency(env, d.retrieval_concurrency),
         low_value_hosts=_host_list(env, "COLLECT_LOW_VALUE_HOSTS", d.low_value_hosts),
         never_contact_hosts=_host_list(env, "COLLECT_NEVER_CONTACT_HOSTS", d.never_contact_hosts),
+        gap_search_urls=whole("COLLECT_GAP_SEARCH_URLS", d.gap_search_urls),
+        gap_search_reserve_eur=_euros(
+            env, "COLLECT_GAP_SEARCH_RESERVE_EUR", d.gap_search_reserve_eur
+        ),
     )

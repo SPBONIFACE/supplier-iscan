@@ -66,6 +66,11 @@
           "type": "boolean",
           "default": false,
           "description": "On a fact field: a value that belongs to the confirmed legal entity alone (legal form, registration identifiers, head office), which a passage about another entity of its group never fills (spec F3, #209)."
+        },
+        "gap_search": {
+          "type": "boolean",
+          "default": false,
+          "description": "On a fact field: when it is still empty after extraction, the targeted search for empty fields looks for it (spec F3, #191)."
         }
       }
     }

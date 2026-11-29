@@ -9,6 +9,7 @@ cannot run, `RedactionUnavailable` propagates: nothing is written, and the run p
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -75,9 +76,17 @@ def identity_redaction(db: Session, run_id: uuid.UUID) -> IdentityRedaction:
 
 
 def store_source(
-    database: Database, run_id: uuid.UUID, organisation_id: uuid.UUID, record: SourceRecord
-) -> uuid.UUID:
-    """Store a source of the run; storing the same URL again replaces it (a resumed stage)."""
+    database: Database,
+    run_id: uuid.UUID,
+    organisation_id: uuid.UUID,
+    record: SourceRecord,
+    skip_redacted: Callable[[str], bool] | None = None,
+) -> uuid.UUID | None:
+    """Store a source of the run; storing the same URL again replaces it (a resumed stage).
+
+    `skip_redacted` (the targeted search for empty fields, #191): when it returns True for the
+    redacted text, nothing is written and None is returned. The run's stored texts are redacted,
+    so a page identical to one of them is recognised only once redacted."""
     gate = gate_for(database)
     with database.session() as db:
         context = identity_redaction(db, run_id)
@@ -91,6 +100,9 @@ def store_source(
     logger.info(
         "Redacted a source of %d characters in %.1f s", len(record.text), time.monotonic() - started
     )
+    if skip_redacted is not None and skip_redacted(text):
+        logger.info("Not stored: the text is identical to a source already stored")
+        return None
     with run_piece_cache(run_id):
         author = redact_for_storage(record.author, gate, context)[:300] if record.author else None
     with database.session() as db:

@@ -107,6 +107,20 @@ GROUP_REQUEST = (
 )
 
 
+# The targeted search for empty fields (#191): the one line naming the fields still empty after
+# extraction, by their English label and extraction hint. It replaces the line on the lacking
+# field groups; the supplier lines and the excluded domains are as in every request.
+GAP_LINE = (
+    "Return sources that state these facts about the supplier; no public evidence of them was "
+    "found yet: {fields}"
+)
+
+
+def gap_fields_text(fields: list[tuple[str, str]]) -> str:
+    """The fields of the gap line: "label (extraction hint)", separated by semicolons."""
+    return "; ".join(f"{label} ({hint.strip().rstrip('.')})" for label, hint in fields)
+
+
 def _on(host: str, domains: tuple[str, ...]) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
@@ -116,6 +130,7 @@ def _supplier_text(
     lacking: list[str],
     focus: str | None = None,
     excluded: tuple[str, ...] = (),
+    gap_fields: str | None = None,
 ) -> str:
     # Quoted: unquoted, the name detector joins the name with the next line into one span that
     # the company protection does not cover, and the query loses the name (as in #176).
@@ -135,7 +150,9 @@ def _supplier_text(
             lines.append(f"Group website: {identity.group_website}")
         lines.append(GROUP_REQUEST)
     own = (urlsplit(identity.website).hostname or "") if identity.website else ""
-    if own and _on(own.removeprefix("www."), excluded):
+    if gap_fields:
+        lines.append(GAP_LINE.format(fields=gap_fields))
+    elif own and _on(own.removeprefix("www."), excluded):
         lines.append(OWN_SITE_UNREADABLE_REQUEST)
     elif lacking:
         lines.append("Field groups lacking evidence: " + ", ".join(lacking))
@@ -211,18 +228,20 @@ def make_retriever(
     low_value_hosts: tuple[str, ...] = LOW_VALUE_HOSTS,
     wait: Callable[[float], None] = time.sleep,
     check_stop: Callable[[], None] = lambda: None,
+    gap_fields: str | None = None,
 ) -> RetrieveFn:
     """One request per focus (none: a single request without focus), at most `concurrency` at the
     same time. A request refused as rate-limited is retried twice, after the provider's
     `Retry-After` or else 2 s then 4 s (`wait`); `check_stop` is called after each wait. A focus
     whose request fails is reported in `failures` of the result (each with its own kind) and the
-    others still run."""
+    others still run. With `gap_fields` (the targeted search for empty fields, #191, without
+    focuses), the request names those fields instead of the lacking field groups."""
 
     def prepare(
         lacking: list[str], focus: str | None, excluded: tuple[str, ...]
     ) -> RetrievalRequest:
         """On the caller's thread: the redaction gate may read the database."""
-        text = _supplier_text(identity, lacking, focus, excluded)
+        text = _supplier_text(identity, lacking, focus, excluded, gap_fields)
         rendered = prompts.render(PROMPT_ID, {"supplier": text})
         # Redacted before the call; a failure raises RedactionUnavailable and nothing is sent.
         query = gate.redact(

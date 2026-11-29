@@ -139,7 +139,7 @@ def test_the_recorded_corvaglia_case_stores_the_substantive_pages_first() -> Non
     for host in REFUSING:
         pages[(host, "/p")] = CHALLENGE
     for host in DIRECTORIES:
-        pages[(host, "/p")] = html("<p>Corvaglia directory entry</p>")
+        pages[(host, "/p")] = html(f"<p>Corvaglia directory entry on {host}</p>")  # #191
     for host in SUBSTANTIVE:
         pages[(host, "/p")] = html(f"<p>Corvaglia article on {host}</p>")
     # In the order of the log: refusers, directories, then the substantive pages.
@@ -191,7 +191,7 @@ def test_more_than_the_website_cap_logs_the_cap_row_once(monkeypatch: pytest.Mon
     hosts = [f"many{i}.example" for i in range(6)]
     for host in hosts:
         monkeypatch.setitem(RESOLVER.answers, host, [PUBLIC_V4])
-    pages = {(h, "/p"): html("<p>Corvaglia</p>") for h in hosts}
+    pages = {(h, "/p"): html(f"<p>Corvaglia on {h}</p>") for h in hosts}  # own texts (#191)
     pages[(HOST, "/")] = html("<p>Corvaglia Holding AG</p>")
     settings = CollectionSettings(
         min_delay_seconds=0, backoff_seconds=0, max_domains=3, max_retrieval_urls=10, retries=0
