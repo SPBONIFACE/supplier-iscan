@@ -130,13 +130,19 @@ def collection_stage(context: StageContext) -> StageOutcome | None:
 
 def extraction_stage(context: StageContext) -> StageOutcome | None:
     """The real extraction stage (#23), built when the stage runs in the worker: the profile
-    definition and the prompt set come from the files named in the settings."""
+    definition and the prompt set come from the files named in the settings. The targeted search
+    for empty fields (#191) runs at its end, within the run's budget (`RUN_BUDGET_EUR`)."""
     from app.config import load_settings
+    from app.extraction.gap_search import make_gap_search
     from app.extraction.stage import make_extraction_stage
     from app.main import load_definition, load_prompts
 
     settings = load_settings()
-    return make_extraction_stage(load_definition(settings), load_prompts(settings))(context)
+    definition, prompts = load_definition(settings), load_prompts(settings)
+    gap_search = make_gap_search(
+        definition, prompts, settings.run_budget_eur, settings.crawler_contact_url
+    )
+    return make_extraction_stage(definition, prompts, gap_search=gap_search)(context)
 
 
 def assessment_stage(context: StageContext) -> StageOutcome | None:

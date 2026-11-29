@@ -1,6 +1,8 @@
 """#191: a page or PDF whose text is identical (whitespace normalised) to a source already kept in
 the run is not stored, and takes no retrieval or linked-PDF slot; its request still counts."""
 
+from dataclasses import replace
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
@@ -17,8 +19,8 @@ AUDIT = "Audit report of Acme Supplies SA plant Sarrebourg"
 Pages = dict[tuple[str, str], httpx2.Response]
 
 
-def settings(**values: int) -> CollectionSettings:
-    return CollectionSettings(min_delay_seconds=0.0, backoff_seconds=0.0, **values)
+def settings(**values: Any) -> CollectionSettings:
+    return replace(CollectionSettings(min_delay_seconds=0.0, backoff_seconds=0.0), **values)
 
 
 def pdf(text: str) -> httpx2.Response:

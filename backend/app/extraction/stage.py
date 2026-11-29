@@ -20,12 +20,14 @@ Boundaries that hold here:
 - When `EXTRACT_CONCURRENCY` > 1, all source-chunk calls for a batch run in a bounded
   `ThreadPoolExecutor`. Database writes stay on the stage thread. Results are merged in canonical
   source order after all futures settle; first found per field wins.
+- Once every section was examined, the targeted search for empty fields (#191,
+  `app.extraction.gap_search`) may fill a `gap_search` field still `not_found`, from new sources.
 """
 
 import concurrent.futures
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Final
@@ -425,11 +427,21 @@ def make_extraction_stage(
     definition: ProfileDefinition,
     prompts: PromptSet,
     settings: ExtractionSettings | None = None,
+    gap_search: Callable[[StageContext], None] | None = None,
 ) -> Stage:
+    """The stage. `gap_search` (#191, `app.extraction.gap_search`) runs once every section was
+    examined, also when an earlier execution stored them all; it records itself on the run and is
+    never made twice."""
     limits = settings or load_extraction_settings()
     groups = groups_of(definition)
 
     def stage(context: StageContext) -> StageOutcome | None:
+        outcome = extract(context)
+        if gap_search is not None:
+            gap_search(context)
+        return outcome
+
+    def extract(context: StageContext) -> StageOutcome | None:
         database = context.database
         sources, redaction, supplier = _load(database, context.run_id)
         with database.session() as db:
