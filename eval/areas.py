@@ -27,11 +27,13 @@ from app.db import Database
 from app.extraction.grounding import fold, normalise, quote_in_text
 from app.extraction.settings import ExtractionSettings
 from app.extraction.stage import (
+    KeptValues,
     SourceText,
     Supplier,
     Tally,
     chunks,
-    judge,
+    field_complete,
+    take,
 )
 from app.extraction.stage import (
     ask as extraction_ask,
@@ -232,7 +234,8 @@ def run_extraction(case: ExtractionCase, context: Context) -> CaseResult:
         else None
     )
     pending: list[FieldDefinition] = [by_id[name] for name in case.fields]
-    kept: dict[str, tuple[str, str, SourceText, str | None]] = {}
+    # The stage's own merge (`take`, which uses `app.list_fields`): never a copy (#230).
+    kept: KeptValues = {}
     tally = Tally()
     for source in sources:
         for chunk in chunks(source.text, limits.max_input_chars):
@@ -252,17 +255,14 @@ def run_extraction(case: ExtractionCase, context: Context) -> CaseResult:
             )
             tally.invalid_items += dropped
             for item in answered:
-                if item.status != "found" or item.field in kept:
-                    continue
-                result = judge(item, source, tally, wanted, limits, supplier)
-                if result is not None:
-                    kept[item.field] = (result.value, result.quote, source, result.group_level)
-            pending = [item for item in pending if item.id not in kept]
+                take(item, source, tally, wanted, kept, limits, supplier)
+            pending = [item for item in pending if not field_complete(item, kept)]
+    values = [value for entries in kept.values() for value in entries]
     counts = {
-        "kept": len(kept),
+        "kept": len(values),
         # Measured here again, not taken from the stage's own check.
         "quotes_in_source": sum(
-            quote_in_text(quote, source.normalised) for _value, quote, source, _g in kept.values()
+            quote_in_text(value.quote, value.source.normalised) for value in values
         ),
         "correct": 0,
         "expected_found": 0,
@@ -279,8 +279,10 @@ def run_extraction(case: ExtractionCase, context: Context) -> CaseResult:
         notes.append(f"{tally.other_group_entity} value(s) about another entity of the group")
     if tally.invalid_items:
         notes.append(f"{tally.invalid_items} invalid item(s) dropped")
+    if tally.list_over_cap:
+        notes.append(f"{tally.list_over_cap} list value(s) beyond the cap")
     for name, accepted in case.expected.items():
-        got = kept.get(name)
+        got = kept[name][0] if kept.get(name) else None
         if accepted is None:
             counts["expected_not_found"] += 1
             if got is not None:
@@ -292,13 +294,32 @@ def run_extraction(case: ExtractionCase, context: Context) -> CaseResult:
             notes.append(f"{name}: not found")
             continue
         counts["expected_found_kept"] += 1
-        if normalise(got[0]).casefold() not in {normalise(v).casefold() for v in accepted}:
+        if normalise(got.value).casefold() not in {normalise(v).casefold() for v in accepted}:
             notes.append(f"{name}: wrong value")
-        elif name in case.expected_group_level and got[3] != case.expected_group_level[name]:
+        elif (
+            name in case.expected_group_level and got.group_level != case.expected_group_level[name]
+        ):
             # A right value with the wrong label is not right: it says whose evidence it is.
             notes.append(f"{name}: wrong group level")
         else:
             counts["correct"] += 1
+    for name, expected_entries in case.expected_list.items():
+        # A list field (#230): entry by entry, in order. A wrong count, value, order or label is
+        # noted, and that entry is not counted correct.
+        entries = kept.get(name, [])
+        counts["expected_found"] += len(expected_entries)
+        if len(entries) != len(expected_entries):
+            notes.append(f"{name}: {len(entries)} entries kept, {len(expected_entries)} expected")
+        for n, (entry, want) in enumerate(zip(entries, expected_entries, strict=False), start=1):
+            counts["expected_found_kept"] += 1
+            if normalise(entry.value).casefold() not in {
+                normalise(v).casefold() for v in want.values
+            }:
+                notes.append(f"{name}: entry {n} has a wrong value or is out of order")
+            elif entry.group_level != want.group_level:
+                notes.append(f"{name}: entry {n} has a wrong group level")
+            else:
+                counts["correct"] += 1
     return CaseResult(case.id, "ok", counts, notes)
 
 

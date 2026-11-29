@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-CASE_SET_VERSION = "2026-11-29.2"
+CASE_SET_VERSION = "2026-11-29.3"
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTRACTION_FILE = ROOT / "eval" / "cases" / "extraction.json"
@@ -48,6 +48,14 @@ class IdentityCase(_Model):
     group_website: str | None = None
 
 
+class ListEntryCase(_Model):
+    """One expected entry of a `list` field (#230): its accepted values (compared ignoring case)
+    and the `group_level` its kept value must carry (None: no label)."""
+
+    values: list[str] = Field(min_length=1)
+    group_level: str | None = None
+
+
 class ExtractionCase(_Model):
     id: str = Field(min_length=1)
     description: str
@@ -61,6 +69,9 @@ class ExtractionCase(_Model):
     # field -> the expected `group_level` of its kept value (None: no label); fields not named
     # here are not checked.
     expected_group_level: dict[str, str | None] = Field(default_factory=dict)
+    # A `list` field (#230) -> its expected entries, in order. A field named here is not named in
+    # `expected`.
+    expected_list: dict[str, list[ListEntryCase]] = Field(default_factory=dict)
 
 
 class FactCase(_Model):
@@ -148,10 +159,12 @@ def _validated[T: BaseModel](path: Path, model: type[T], items: list[Any]) -> li
 
 def _extraction_checks(path: Path, cases: list[ExtractionCase]) -> None:
     for case in cases:
-        if set(case.expected) != set(case.fields):
+        if set(case.expected) & set(case.expected_list) or set(case.expected) | set(
+            case.expected_list
+        ) != set(case.fields):
             raise CaseSetError(
-                f"Case file {path} is not valid: case {case.id!r}: 'expected' must name "
-                "exactly the requested fields"
+                f"Case file {path} is not valid: case {case.id!r}: 'expected' and "
+                "'expected_list' must name exactly the requested fields, each once"
             )
         if not set(case.expected_group_level) <= set(case.fields):
             raise CaseSetError(

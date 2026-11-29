@@ -5,7 +5,9 @@ definition that still read `not_found` are looked for once more: ONE retrieval r
 (English label and extraction hint), at most `COLLECT_GAP_SEARCH_URLS` new addresses are read
 under every collection rule, and only those fields are extracted, only from those new sources,
 under every extraction rule. A value kept turns the field's `not_found` fact into a `proposed`
-one; nothing else changes.
+one; nothing else changes. A `list` field (#230) may keep up to `LIST_MAX_ENTRIES` entries under
+the merge rule of the extraction: the first replaces the `not_found` fact, the others are added
+as `<field id>#2`, `#3`, ...; a list field with at least one entry is not empty.
 
 Boundaries that hold here:
 - Code decides when the search runs, what is read and what is kept; the model is never asked to.
@@ -40,16 +42,19 @@ from app.db import utc_now
 from app.extraction.settings import ExtractionSettings, load_extraction_settings
 from app.extraction.stage import (
     WEBSITE_FIELD,
-    Kept,
+    KeptValues,
     Tally,
     _ask_safely,
     _client,
     _load,
     chunks,
-    judge,
+    field_complete,
+    fill_fact,
+    take,
 )
 from app.http_client import GuardedClient
 from app.limits.budget import RunBudgetExhausted, spent
+from app.list_fields import entry_key
 from app.models import CrawlPermission, Fact, ProfileRun, Source, SupplierIdentity
 from app.profile_definition import FieldDefinition, ProfileDefinition
 from app.prompts import PromptSet
@@ -314,7 +319,7 @@ def _extract(
     database = context.database
     sources, redaction, supplier = _load(database, context.run_id)
     new = [source for source in sources if source.id in new_ids]
-    kept: dict[str, Kept] = {}
+    kept: KeptValues = {}
     tally = Tally()
     pending = list(empty)
     try:
@@ -330,12 +335,8 @@ def _extract(
                 )
                 tally.invalid_items += dropped
                 for item in answered:
-                    if item.status != "found" or item.field in kept:
-                        continue
-                    result = judge(item, source, tally, wanted, limits, supplier)
-                    if result is not None:
-                        kept[item.field] = result
-                pending = [item for item in pending if item.id not in kept]
+                    take(item, source, tally, wanted, kept, limits, supplier)
+                pending = [item for item in pending if not field_complete(item, kept)]
     except RunBudgetExhausted:
         outcome = "budget_exhausted"
     except DependencyUnavailable:
@@ -343,15 +344,16 @@ def _extract(
     return _fill(context, kept, tally), outcome
 
 
-def _fill(context: StageContext, kept: dict[str, Kept], tally: Tally) -> int:
-    """One transaction: each kept value replaces its field's `not_found` fact (never a fact found
-    before, never a second fact), and the counts are added to the run."""
+def _fill(context: StageContext, kept: KeptValues, tally: Tally) -> int:
+    """One transaction: the first kept value replaces its field's `not_found` fact (never a fact
+    found before), the further entries of a `list` field are added as `<field id>#2`, `#3`, ...
+    (#230), and the counts are added to the run. Returns the number of facts stored."""
     filled = 0
     with context.database.session() as db:
         run = db.scalar(select(ProfileRun).where(ProfileRun.id == context.run_id).with_for_update())
         if run is None:
             return 0
-        for field, result in kept.items():
+        for field, values in kept.items():
             fact = db.scalar(
                 select(Fact).where(
                     Fact.run_id == context.run_id,
@@ -359,18 +361,21 @@ def _fill(context: StageContext, kept: dict[str, Kept], tally: Tally) -> int:
                     Fact.status == "not_found",
                 )
             )
-            if fact is None:
+            if fact is None or not values:
                 continue
-            fact.status = "proposed"
-            fact.value, fact.quote = result.value, result.quote
-            fact.quote_redacted = result.quote_redacted
-            fact.source_id, fact.source_url = result.source.id, result.source.url
-            fact.source_type = result.source.source_type
-            fact.group_level = result.group_level
-            fact.publisher = result.source.publisher[:300]
-            fact.author = result.source.author
-            fact.fetched_at = result.source.fetched_at
-            filled += 1
+            for n, result in enumerate(values, start=1):
+                if n == 1:
+                    target = fact
+                else:
+                    target = Fact(
+                        run_id=fact.run_id,
+                        organisation_id=fact.organisation_id,
+                        section=fact.section,
+                        field=entry_key(field, n),
+                    )
+                    db.add(target)
+                fill_fact(target, result)
+                filled += 1
         run.grounding_failures += tally.grounding_failures
         run.invalid_items += tally.invalid_items
         db.commit()

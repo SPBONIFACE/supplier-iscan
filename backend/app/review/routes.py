@@ -27,6 +27,7 @@ from app.config import Settings
 from app.db import DbSession, utc_now
 from app.errors import InvalidField
 from app.extraction.settings import load_extraction_settings
+from app.list_fields import base_field
 from app.models import AssessmentItem, Fact, ProfileRun
 from app.models.buyer import BUYER_CONTEXT
 from app.models.runs import FINISHED_STATUSES
@@ -90,7 +91,9 @@ def _no_text(raw: str | None, field: str) -> None:
 
 
 def _certification(definition: ProfileDefinition, field: str) -> bool:
-    return any(item.certification for item in definition.fields() if item.id == field)
+    """The field's flag, by its definition id (every entry of a `list` field has it, #230)."""
+    field_id = base_field(field)
+    return any(item.certification for item in definition.fields() if item.id == field_id)
 
 
 @router.patch("/facts/{id}", response_model=FactOut)

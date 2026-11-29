@@ -194,7 +194,8 @@ def test_an_empty_gap_field_is_filled_from_a_new_source(
     (call,) = retrieval.calls
     query = call.query.text
     assert "Acme Supplies SA" in query and WEBSITE in query and "FR" in query
-    assert "Production sites (The locations (city and country) of the production sites)" in query
+    plants_hint = next(f for f in DEFINITION.fields() if f.id == "production_sites").extraction_hint
+    assert f"Production sites ({plants_hint.rstrip('.')})" in query
     assert "Quality management certification" in query
     assert "Environmental management certification" in query
     assert "Field groups lacking evidence" not in query
@@ -205,6 +206,64 @@ def test_an_empty_gap_field_is_filled_from_a_new_source(
     line = gap_log(caplog)
     assert line.endswith("3 fields searched, 1 addresses read, 1 facts found, outcome=completed")
     assert OTHER not in line and "Acme" not in line and "Sarrebourg" not in line
+
+
+def test_a_list_field_keeps_several_entries_from_the_search(
+    engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#230: the first entry replaces the not_found fact, the others are added as #2, #3, ...;
+    a value naming a site already kept is merged, as in the extraction."""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    organisation_id, run_id = start(engine)
+
+    def respond(asked: Asked) -> list[dict[str, Any]]:
+        if "Sarrebourg" not in asked.text or "production_sites" not in asked.fields:
+            return []
+        return [
+            item("production_sites", "Sarrebourg, France", PLANTS_QUOTE, asked.source_id),
+            item("production_sites", "Leeds", PLANTS_QUOTE, asked.source_id),
+            item("production_sites", "sarrebourg", PLANTS_QUOTE, asked.source_id),
+        ]
+
+    structuring = scripted(respond)
+    retrieval = FakeRetrievalAdapter([[RetrievedUrl(url=PLANTS)]])
+    site = MockSite({(OTHER, "/plants"): html(PLANTS_TEXT)})
+
+    run_stage(engine, organisation_id, run_id, providers(structuring, retrieval), site)
+
+    with Session(engine) as db:
+        rows = list(db.scalars(select(Fact).where(Fact.run_id == run_id)))
+    plants = sorted(
+        (f.field, f.value, f.status, f.source_url, f.section)
+        for f in rows
+        if f.field.startswith("production_sites")
+    )
+    assert plants == [
+        ("production_sites", "Sarrebourg, France", "proposed", PLANTS, "production_footprint"),
+        ("production_sites#2", "Leeds", "proposed", PLANTS, "production_footprint"),
+    ]
+    assert gap_log(caplog).endswith("2 facts found, outcome=completed")
+
+
+def test_a_list_field_with_an_entry_is_not_searched(engine: Engine) -> None:
+    organisation_id, run_id = start(engine)
+    plant_quote = "Acme Supplies SA runs its plant in Lyon, France"
+    add_source(engine, organisation_id, run_id, f"https://{HOST}/plants", f"{plant_quote}.")
+
+    def respond(asked: Asked) -> list[dict[str, Any]]:
+        if "Lyon" in asked.text and "production_sites" in asked.fields:
+            return [item("production_sites", "Lyon, France", plant_quote, asked.source_id)]
+        return []
+
+    structuring = scripted(respond)
+    retrieval = FakeRetrievalAdapter([[RetrievedUrl(url=PLANTS)]])
+    site = MockSite({(OTHER, "/plants"): html(PLANTS_TEXT)})
+
+    run_stage(engine, organisation_id, run_id, providers(structuring, retrieval), site)
+
+    assert "Production sites" not in retrieval.calls[0].query.text
+    gap_call = next(a for a in structuring.asked if "Sarrebourg" in a.text)
+    assert "production_sites" not in gap_call.fields
 
 
 def test_a_fact_found_before_is_never_changed_nor_asked_again(engine: Engine) -> None:

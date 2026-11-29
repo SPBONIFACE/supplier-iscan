@@ -127,6 +127,7 @@ def test_the_three_extraction_cases_and_the_shipped_cases_are_loaded() -> None:
         "negative-not-found",
         "edge-accents-cjk-injection",
         "sister-company-page",
+        "multi-plant-list",  # #230
     ]
     assert len(cases.identity) == 4 and len(cases.retrieval) == 2  # #229 added the Amcor case
     assert [case.id for case in cases.assessment] == [
@@ -169,13 +170,13 @@ def test_a_provider_error_marks_the_case_and_the_others_continue() -> None:
     extraction = next(area for area in report.areas if area.area == "extraction")
     retrieval = next(area for area in report.areas if area.area == "retrieval")
     assert [case.status for case in identity.cases] == ["error"] * 4
-    assert [case.status for case in extraction.cases] == ["error"] * 4
+    assert [case.status for case in extraction.cases] == ["error"] * 5
     # Retrieval uses no structuring answer: it still ran.
     # Assessment: the nine cases that call the model fail; the natural-person case and the fit
     # case with no criteria call none.
     assessment = next(area for area in report.areas if area.area == "assessment")
     assert assessment.errors == 9
-    assert retrieval.errors == 0 and report.errors == 17
+    assert retrieval.errors == 0 and report.errors == 18
     assert "ERROR" in to_markdown(report)
 
 
@@ -244,6 +245,61 @@ def test_without_an_identity_the_case_runs_as_before() -> None:
     # No supplier: no rule about the group, and the neutral identity line in the prompt.
     assert result.counts["correct"] == 2 and result.counts["grounding_discarded"] == 0
     assert "Legal name: not given" in adapter.calls[0].data.text
+
+
+# --- #230: a list field, entry by entry ---
+
+
+def _plants_case() -> dict[str, Any]:
+    cases = json.loads(EXTRACTION_FILE.read_text(encoding="utf-8"))["cases"]
+    return next(case for case in cases if case["id"] == "multi-plant-list")
+
+
+def test_the_multi_plant_case_keeps_four_ordered_entries() -> None:
+    result, adapter = _run_case(_plants_case())
+
+    # Five items, one a duplicate of Newnan: four entries, all right, in order.
+    assert result.counts["kept"] == 4 and result.counts["quotes_in_source"] == 4
+    assert result.counts["expected_found"] == 4 and result.counts["expected_found_kept"] == 4
+    assert result.counts["correct"] == 4 and result.notes == []
+    # A list field stays requested from every source; the model is told it is a list.
+    assert len(adapter.calls) == 3
+    assert (
+        "- production_sites (list: one item per entry, at most 12):" in adapter.calls[2].data.text
+    )
+
+
+def test_a_wrong_order_or_label_in_a_list_is_noted() -> None:
+    source = _plants_case()
+    entries = source["expected_list"]["production_sites"]
+    entries[1], entries[2] = entries[2], entries[1]
+    entries[3]["group_level"] = None
+
+    result, _adapter = _run_case(source)
+
+    assert result.counts["correct"] == 1
+    assert "production_sites: entry 2 has a wrong value or is out of order" in result.notes
+    assert "production_sites: entry 4 has a wrong group level" in result.notes
+
+
+def test_a_wrong_count_in_a_list_is_noted() -> None:
+    source = _plants_case()
+    source["expected_list"]["production_sites"].append({"values": ["Sion"]})
+
+    result, _adapter = _run_case(source)
+
+    assert result.counts["correct"] == 4 and result.counts["expected_found"] == 5
+    assert "production_sites: 4 entries kept, 5 expected" in result.notes
+
+
+def test_a_list_field_is_named_in_expected_or_expected_list_not_both(tmp_path: Path) -> None:
+    source = _plants_case()
+    source["expected"] = {"production_sites": ["Bulle"]}
+    broken = tmp_path / "extraction.json"
+    broken.write_text(json.dumps({"cases": [source]}), encoding="utf-8")
+
+    with pytest.raises(CaseSetError, match="expected_list"):
+        load_case_set(extraction_file=broken)
 
 
 def test_expected_group_levels_must_name_requested_fields(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup, escape
 
 from app.countries import country_name
+from app.list_fields import grouped
 from app.pdf.strings import STRINGS, Lang, format_date, format_datetime
 from app.profile_definition import ProfileDefinition
 from app.profile_routes import render as render_definition
@@ -232,15 +233,15 @@ def build_context(card: CardInput) -> dict[str, Any]:
     strings = STRINGS[lang]
     run = card.run
     definition = render_definition(card.definition, lang)
-    by_field = {fact.field: fact for fact in card.facts}
+    # By field id; a `list` field holds every entry, in order (#230).
+    by_field = grouped(card.facts, lambda fact: fact.field)
     uncovered = set(run.uncovered_sections)
     partial = run.status == "partial"
     fact_labels = {
         str(fact.id): field.label
         for section in definition.sections
         for field in section.fields
-        for fact in [by_field.get(field.id)]
-        if fact is not None
+        for fact in by_field.get(field.id, [])
     }
     section_labels = {section.id: section.label for section in definition.sections}
     sections = []
@@ -251,11 +252,22 @@ def build_context(card: CardInput) -> dict[str, Any]:
             continue
         blocks = []
         for field in fields:
-            fact = by_field.get(field.id)
+            entries: list[FactOut | None] = list(by_field.get(field.id, [])) or [None]
             covered = not (partial and section.id in uncovered)
-            blocks.append(_fact_block(fact, field, covered, strings, lang))
-            total += 1 if fact and fact.status != "not_found" else 0
-            missing += 1 if fact and fact.status == "not_found" else 0
+            count = len(entries)
+            for n, fact in enumerate(entries, start=1):
+                block = _fact_block(fact, field, covered, strings, lang)
+                # A list field (#230): the label on the first row only, with the count in the
+                # hint line; later rows carry their position for assistive technology.
+                block["count"] = strings["entries"].format(count=count) if count > 1 else ""
+                block["position"] = (
+                    strings["entry_position"].format(label=field.label, n=n, total=count)
+                    if n > 1
+                    else ""
+                )
+                blocks.append(block)
+                total += 1 if fact and fact.status != "not_found" else 0
+                missing += 1 if fact and fact.status == "not_found" else 0
         sections.append(
             {
                 "id": section.id,

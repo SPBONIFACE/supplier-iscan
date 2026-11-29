@@ -56,7 +56,8 @@ def read_request(request: StructuringRequest) -> Asked:
         assert match, f"no {name} block in the request"
         return match.group(1)
 
-    fields = re.findall(r"^- (\w+):", block("fields"), re.MULTILINE)
+    # A `list` field reads "- <id> (list: one item per entry, at most 12): <hint>" (#230).
+    fields = re.findall(r"^- (\w+)(?: \(list: [^)]*\))?:", block("fields"), re.MULTILINE)
     return Asked(block("source_id"), fields, block("source_text"), data)
 
 

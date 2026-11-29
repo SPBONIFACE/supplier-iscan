@@ -43,6 +43,9 @@ class FieldDefinition:
     # Still empty after extraction, it is looked for by the targeted search for empty fields
     # (spec F3, #191). Meaningful on a `fact` field only; never exposed in the API.
     gap_search: bool = False
+    # Holds one fact per entry, at most 12 (spec F3, #230, `app.list_fields`). Meaningful on a
+    # `fact` field only; never exposed in the API.
+    list: bool = False
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,7 @@ def load_profile_definition(path: Path | None = None) -> ProfileDefinition:
                         timeline=f.get("timeline", False),
                         entity_specific=f.get("entity_specific", False),
                         gap_search=f.get("gap_search", False),
+                        list=f.get("list", False),
                     )
                     for f in s["fields"]
                 ),

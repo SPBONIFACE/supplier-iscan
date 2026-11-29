@@ -24,6 +24,7 @@ from app.db import DbSession, utc_now
 from app.errors import not_found
 from app.extraction.settings import load_extraction_settings
 from app.limits.partial import RECOMMENDATIONS
+from app.list_fields import base_field, grouped
 from app.models import (
     AssessmentItem,
     Fact,
@@ -415,11 +416,12 @@ def fact_out(
     fact: Fact, certification: bool, certsearch: str, emails: dict[uuid.UUID, str] | None = None
 ) -> FactOut:
     """A fact as the API shows it; `certification` is the field's flag in the profile definition.
-    `emails` maps member ids to emails (see `user_emails`)."""
+    `emails` maps member ids to emails (see `user_emails`). Every entry of a `list` field shows
+    the field id, never its stored key `<field id>#<n>` (#230)."""
     return FactOut(
         id=fact.id,
         section=fact.section,
-        field=fact.field,
+        field=base_field(fact.field),
         status=fact.status,  # type: ignore[arg-type]  # constrained by the table
         value=fact.value,
         quote=fact.quote,
@@ -589,22 +591,22 @@ def list_failures(id: str, scope: OrganisationScoped, db: DbSession) -> RunFailu
 @router.get("/{id}/facts", response_model=FactListOut)
 def list_facts(id: str, scope: MemberContentScoped, db: DbSession, request: Request) -> FactListOut:
     """One entry per `fact` field of the profile definition that extraction has stored, in the
-    order of the definition. A field with no kept value is `not_found`, with no value and no
-    quote: never a negative statement about the supplier."""
+    order of the definition; a `list` field has one entry per kept value, by entry number (#230).
+    A field with no kept value is `not_found`, with no value and no quote: never a negative
+    statement about the supplier."""
     run = scope.get(db, ProfileRun, id)  # the one 404 for an unknown or another organisation's run
-    stored = {
-        fact.field: fact for fact in db.scalars(scope.select(Fact).where(Fact.run_id == run.id))
-    }
+    rows = list(db.scalars(scope.select(Fact).where(Fact.run_id == run.id)))
+    stored = grouped(rows, lambda fact: fact.field)
     certsearch = load_extraction_settings().certsearch_url
-    emails = user_emails(db, scope, {fact.reviewed_by for fact in stored.values()})
+    emails = user_emails(db, scope, {fact.reviewed_by for fact in rows})
     definition: ProfileDefinition = request.app.state.profile_definition
     items = []
     for section in definition.sections:
         for item in section.fields:
-            fact = stored.get(item.id)
-            if item.kind != "fact" or fact is None:
+            if item.kind != "fact":
                 continue
-            items.append(fact_out(fact, item.certification, certsearch, emails))
+            for fact in stored.get(item.id, []):
+                items.append(fact_out(fact, item.certification, certsearch, emails))
     return FactListOut(items=items)
 
 

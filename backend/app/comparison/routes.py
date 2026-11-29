@@ -18,6 +18,7 @@ from app.crawl.store import excluded_sources
 from app.db import DbSession
 from app.errors import InvalidField, not_found, parse_resource_id
 from app.extraction.settings import load_extraction_settings
+from app.list_fields import grouped
 from app.models import Fact, ProfileRun, SupplierIdentity
 from app.models.runs import FINISHED_STATUSES
 from app.organisations.scope import MemberContentScoped
@@ -90,12 +91,12 @@ def get_comparison(
     proposed = proposed_counts(db, scope.organisation_id, ids)
     # A run that has not finished shows no facts: its column reads "run in progress".
     finished = [run_id for run_id, run in found.items() if run.status in FINISHED_STATUSES]
-    stored: dict[uuid.UUID, dict[str, Fact]] = {run_id: {} for run_id in ids}
+    rows: dict[uuid.UUID, list[Fact]] = {run_id: [] for run_id in ids}
     for fact in db.scalars(scope.select(Fact).where(Fact.run_id.in_(finished))):
-        stored[fact.run_id][fact.field] = fact
-    emails = user_emails(
-        db, scope, {fact.reviewed_by for facts in stored.values() for fact in facts.values()}
-    )
+        rows[fact.run_id].append(fact)
+    # By field id; a `list` field holds its entries by entry number (#230).
+    stored = {run_id: grouped(facts, lambda fact: fact.field) for run_id, facts in rows.items()}
+    emails = user_emails(db, scope, {fact.reviewed_by for facts in rows.values() for fact in facts})
     certsearch = load_extraction_settings().certsearch_url
     definition: ProfileDefinition = request.app.state.profile_definition
 
@@ -103,10 +104,11 @@ def get_comparison(
     for run_id in ids:
         run = found[run_id]
         facts = [
-            fact_out(stored[run_id][item.id], item.certification, certsearch, emails)
+            fact_out(fact, item.certification, certsearch, emails)
             for section in definition.sections
             for item in section.fields
-            if item.kind == "fact" and item.id in stored[run_id]
+            if item.kind == "fact"
+            for fact in stored[run_id].get(item.id, [])
         ]
         items.append(
             ComparisonRunOut(
