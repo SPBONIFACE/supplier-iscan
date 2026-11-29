@@ -149,7 +149,7 @@
     "nameHelp": "Le nom d’usage ou la raison sociale de l’entreprise, dans n’importe quelle écriture.",
     "nameRequired": "Erreur : saisissez le nom du fournisseur.",
     "hints": "Indices facultatifs",
-    "hintsHelp": "Les indices modifient l'ordre des candidats, sans jamais en exclure. Le site web indiqué est conservé si l'entreprise confirmée n'en a pas.",
+    "hintsHelp": "Les indices modifient l’ordre des candidats, sans jamais en exclure. Le site web indiqué est conservé si l’entreprise confirmée n’en a pas.",
     "websiteHelp": "Si vous le connaissez. L’assistant vérifie que le site répond.",
     "countryNone": "Non précisé",
     "sectorPlaceholder": "par exemple : automatisation industrielle",
