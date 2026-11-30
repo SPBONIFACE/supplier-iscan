@@ -2497,6 +2497,7 @@ components:
         - source_url
         - source_type
         - group_level
+        - group_scope
         - publisher
         - author
         - fetched_at
@@ -2551,6 +2552,15 @@ components:
             confirmed entity: shown as "Group level: <name>". Null for a fact about the entity
             itself and for `not_found`.
           type: [string, "null"]
+        group_scope:
+          description: >-
+            What `group_level` names, derived when the fact is read (#234): `group` when it is
+            the confirmed identity's parent group (the card shows the "Group" tag, FR "Groupe",
+            in front of the value), `other_entity` when it is another entity of the group (#209;
+            no tag), null when `group_level` is null.
+          readOnly: true
+          type: [string, "null"]
+          enum: [group, other_entity, null]
         publisher:
           description: The site name or, failing that, the domain of the source.
           type: [string, "null"]
