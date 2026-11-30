@@ -71,6 +71,11 @@
           "type": "boolean",
           "default": false,
           "description": "On a fact field: when it is still empty after extraction, the targeted search for empty fields looks for it (spec F3, #191)."
+        },
+        "list": {
+          "type": "boolean",
+          "default": false,
+          "description": "On a fact field: it holds one fact per entry (for example one per production site), at most 12, each with its own quote, source and review (spec F3, #230)."
         }
       }
     }

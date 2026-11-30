@@ -55,6 +55,10 @@ _EN = {
     "original_value": "Original AI value:",
     "verify_iaf": "Verify on IAF CertSearch",
     "about_people": "About people: never used in the assessment",
+    # A list field (#230): the count under its label (2 or more entries), and the accessible
+    # name of the label cell of entry 2 and later.
+    "entries": "{count} entries",
+    "entry_position": "{label}, {n} of {total}",
     "approved_by": "Approved by {who} on {date}",
     "corrected_by": "Corrected by {who} on {date}",
     "a_member": "a member",
@@ -265,6 +269,8 @@ _FR = {
     "about_people": "Concerne des personnes : jamais utilisé dans l’évaluation".replace(
         " :", f"{NNBSP}:"
     ),
+    "entries": "{count} entrées",
+    "entry_position": "{label}, {n} sur {total}",
     "approved_by": "Approuvé par {who} le {date}",
     "corrected_by": "Corrigé par {who} le {date}",
     "a_member": "un membre",

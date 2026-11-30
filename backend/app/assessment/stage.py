@@ -64,6 +64,7 @@ from app.financial.guidance import (
 )
 from app.financial.table import CountryTable
 from app.limits.budget import RunBudgetExhausted
+from app.list_fields import base_field, entry_number
 from app.llm_schemas import (
     ASSESSMENT_KINDS,
     FIT_KINDS,
@@ -408,17 +409,21 @@ def load_run(database: Database, run_id: uuid.UUID, people: set[str]) -> RunData
             .order_by(IdentitySession.created_at.desc())
             .limit(1)
         )
-        rows = db.scalars(
-            select(Fact).where(Fact.run_id == run_id).order_by(Fact.section, Fact.field)
+        rows = sorted(
+            db.scalars(select(Fact).where(Fact.run_id == run_id)),
+            # By section and field, then the entries of a `list` field by number (#230).
+            key=lambda row: (row.section, base_field(row.field), entry_number(row.field)),
         )
+        # Every entry of a `list` field is a fact of its own, under the field id: the model never
+        # sees a stored key `<field id>#<n>` (#230).
         facts = [
             FactView(
                 id=str(row.id),
-                field=row.field,
+                field=base_field(row.field),
                 status=row.status,
                 value=row.value,
                 quote=row.quote,
-                concerns_people=row.field in people,
+                concerns_people=base_field(row.field) in people,
                 source_type=row.source_type,
                 group_level=row.group_level,
             )

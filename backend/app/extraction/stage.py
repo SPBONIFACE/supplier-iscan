@@ -22,6 +22,10 @@ Boundaries that hold here:
   source order after all futures settle; first found per field wins.
 - Once every section was examined, the targeted search for empty fields (#191,
   `app.extraction.gap_search`) may fill a `gap_search` field still `not_found`, from new sources.
+- A field declared `list` (#230, `app.list_fields`) stays requested until it holds
+  `LIST_MAX_ENTRIES` entries; each found item is judged like any other value and merged in
+  canonical order (a value naming a site already kept is dropped, values beyond the cap are only
+  counted). Entry 1 is stored under the field id, entry n under `<field id>#<n>`.
 """
 
 import concurrent.futures
@@ -65,6 +69,7 @@ from app.extraction.source_type import (
     through_website,
 )
 from app.limits.budget import RunBudgetExhausted
+from app.list_fields import LIST_MAX_ENTRIES, Merged, add_entry, entry_key
 from app.llm_schemas import FieldExtraction, FieldExtractionAnswer
 from app.models import Fact, ProfileRun, Source, SupplierIdentity
 from app.profile_definition import FieldDefinition, ProfileDefinition
@@ -243,6 +248,14 @@ class Tally:
     # Of the grounding failures: values of an `entity_specific` field whose quote's passage is
     # about another entity of the group (#209). Logged as `other_group_entity`.
     other_group_entity: int = 0
+    # Values of a `list` field kept by `judge` beyond `LIST_MAX_ENTRIES` (#230): not stored,
+    # counted in the log line only (`list_over_cap`).
+    list_over_cap: int = 0
+
+
+# The values kept per field: one for an ordinary field, up to `LIST_MAX_ENTRIES` for a `list`
+# field (#230), in canonical order.
+KeptValues = dict[str, list[Kept]]
 
 
 def chunks(text: str, size: int) -> Iterator[str]:
@@ -259,8 +272,53 @@ def chunks(text: str, size: int) -> Iterator[str]:
         start = end
 
 
+LIST_MARK: Final = f"(list: one item per entry, at most {LIST_MAX_ENTRIES})"
+
+
 def fields_text(fields: list[FieldDefinition]) -> str:
-    return "\n".join(f"- {item.id}: {item.extraction_hint}" for item in fields)
+    return "\n".join(
+        f"- {item.id} {LIST_MARK}: {item.extraction_hint}"
+        if item.list
+        else f"- {item.id}: {item.extraction_hint}"
+        for item in fields
+    )
+
+
+def field_complete(item: FieldDefinition, kept: KeptValues) -> bool:
+    """Whether a field needs no more values: an ordinary field once one is kept, a `list` field
+    once it holds `LIST_MAX_ENTRIES` entries (#230)."""
+    values = kept.get(item.id, [])
+    return len(values) >= LIST_MAX_ENTRIES if item.list else bool(values)
+
+
+def take(
+    item: FieldExtraction,
+    source: SourceText,
+    tally: Tally,
+    requested: dict[str, FieldDefinition],
+    kept: KeptValues,
+    limits: ExtractionSettings | None = None,
+    supplier: Supplier | None = None,
+) -> None:
+    """One item of an answer, in canonical order: judged (`judge`) and kept when it passes. An
+    ordinary field keeps the first value found; a `list` field merges each value under the rule
+    of `app.list_fields.add_entry` (#230). Shared by both concurrency paths, the targeted search
+    for empty fields and the evaluation harness."""
+    if item.status != "found":
+        return
+    definition = requested.get(item.field)
+    is_list = definition is not None and definition.list
+    if not is_list and item.field in kept:
+        return  # first found wins
+    result = judge(item, source, tally, requested, limits, supplier)
+    if result is None:
+        return
+    if not is_list:
+        kept[item.field] = [result]
+        return
+    entries = kept.setdefault(item.field, [])
+    if add_entry(entries, result, lambda entry: entry.value) is Merged.OVER_CAP:
+        tally.list_over_cap += 1
 
 
 def groups_of(definition: ProfileDefinition) -> list[tuple[str, list[FieldDefinition]]]:
@@ -456,11 +514,11 @@ def make_extraction_stage(
         for batch in _batches(todo, limits.groups_per_call):
             section_of = {item.id: name for name, items in batch for item in items}
             tallies = {name: Tally() for name, _items in batch}
-            kept: dict[str, Kept] = {}
+            kept: KeptValues = {}
             # The website comes from the confirmed identity, never from the model (#158).
             website = _website_kept(sources, supplier)
             if website is not None:
-                kept[WEBSITE_FIELD] = website
+                kept[WEBSITE_FIELD] = [website]
             pending = [item for _name, items in batch for item in items if item.id != WEBSITE_FIELD]
             if limits.extract_concurrency == 1:
                 # Sequential path: identical to #147.
@@ -485,13 +543,9 @@ def make_extraction_stage(
                             )
                             _count_dropped(tallies, section_of, pending, answered, dropped)
                             for item in answered:
-                                if item.status != "found" or item.field in kept:
-                                    continue
                                 tally = tallies[section_of.get(item.field, batch[0][0])]
-                                result = judge(item, source, tally, wanted, limits, supplier)
-                                if result is not None:
-                                    kept[item.field] = result
-                            pending = [i for i in pending if i.id not in kept]
+                                take(item, source, tally, wanted, kept, limits, supplier)
+                            pending = [i for i in pending if not field_complete(i, kept)]
                 except RunBudgetExhausted:
                     # The budget ended this batch part-way (#30): keep the values already found and
                     # store nothing for the fields not examined (a `not_found` there would say "No
@@ -555,7 +609,7 @@ def _website_kept(sources: list[SourceText], supplier: Supplier | None) -> Kept 
 def _fill_concurrent(
     sources: list[SourceText],
     pending: list[FieldDefinition],
-    kept: dict[str, Kept],
+    kept: KeptValues,
     tallies: dict[str, Tally],
     section_of: dict[str, str],
     batch: list[tuple[str, list[FieldDefinition]]],
@@ -571,8 +625,10 @@ def _fill_concurrent(
 
     Results are merged into `kept` and `tallies` in canonical order: sources in `(fetched_at,
     url)` order (the order of `sources`), chunks in position order within each source. First found
-    per field wins. If any future raises, the exception is re-raised after merging completed
-    results so that callers can store the partial facts before propagating it.
+    per field wins; a `list` field merges its values in that order (#230), so concurrency 1 and n
+    store the same entries for the same answers. If any future raises, the exception is re-raised
+    after merging completed results so that callers can store the partial facts before
+    propagating it.
     """
     # Build all pairs in canonical order. `sources` is already in (fetched_at, url) order from
     # `_load`; chunks are yielded in position order by `chunks`.
@@ -631,12 +687,8 @@ def _fill_concurrent(
         answered, dropped = result_i
         _count_dropped(tallies, section_of, pending, answered, dropped)
         for extr in answered:
-            if extr.status != "found" or extr.field in kept:
-                continue
             tally = tallies[section_of.get(extr.field, batch[0][0])]
-            result = judge(extr, source, tally, wanted, limits, supplier)
-            if result is not None:
-                kept[extr.field] = result
+            take(extr, source, tally, wanted, kept, limits, supplier)
 
     if first_exc is not None:
         raise first_exc
@@ -768,12 +820,13 @@ def _store(
     context: StageContext,
     section_id: str,
     items: list[FieldDefinition],
-    kept: dict[str, Kept],
+    kept: KeptValues,
     tally: Tally,
     complete: bool = True,
 ) -> None:
     """One transaction for the section: its facts and its counts, or nothing. A section that was
-    not completed (the run budget, #30) stores only the facts that were found."""
+    not completed (the run budget, #30) stores only the facts that were found. A `list` field
+    stores one fact per entry, entry n under `entry_key(field, n)` (#230)."""
     with context.database.session() as db:
         run = db.scalar(select(ProfileRun).where(ProfileRun.id == context.run_id).with_for_update())
         if run is None:
@@ -782,40 +835,55 @@ def _store(
         if any(item.id in stored for item in items):
             return  # another execution stored this section first: counted there, not twice
         for item in items:
-            if not complete and item.id not in kept:
+            values = kept.get(item.id, [])
+            if not complete and not values:
                 continue
-            fact = Fact(
-                run_id=context.run_id,
-                organisation_id=context.organisation_id,
-                section=section_id,
-                field=item.id,
-                status="not_found",
-            )
-            result = kept.get(item.id)
-            if result is not None:
-                fact.status = "proposed"
-                fact.value, fact.quote = result.value, result.quote
-                fact.quote_redacted = result.quote_redacted
-                fact.source_id, fact.source_url = result.source.id, result.source.url
-                fact.source_type = result.source.source_type
-                fact.group_level = result.group_level
-                fact.publisher = result.source.publisher[:300]
-                fact.author = result.source.author
-                fact.fetched_at = result.source.fetched_at
-            db.add(fact)
+            if not values:
+                db.add(
+                    Fact(
+                        run_id=context.run_id,
+                        organisation_id=context.organisation_id,
+                        section=section_id,
+                        field=item.id,
+                        status="not_found",
+                    )
+                )
+            for n, result in enumerate(values, start=1):
+                fact = Fact(
+                    run_id=context.run_id,
+                    organisation_id=context.organisation_id,
+                    section=section_id,
+                    field=entry_key(item.id, n),
+                )
+                fill_fact(fact, result)
+                db.add(fact)
         run.grounding_failures += tally.grounding_failures
         run.invalid_items += tally.invalid_items
         db.commit()
     logger.info(
         "Extraction for run %s, section %s: %d of %d fields kept, %d grounding failures, "
         "%d invalid items (grounding failures by reason: not_named_near_quote=%d, "
-        "other_group_entity=%d)",
+        "other_group_entity=%d), list_over_cap=%d",
         context.run_id,
         section_id,
-        sum(1 for item in items if item.id in kept),
+        sum(1 for item in items if kept.get(item.id)),
         len(items),
         tally.grounding_failures,
         tally.invalid_items,
         tally.not_named_near_quote,
         tally.other_group_entity,
+        tally.list_over_cap,
     )
+
+
+def fill_fact(fact: Fact, result: Kept) -> None:
+    """A kept value on its fact row: `proposed`, with its quote, source and labels."""
+    fact.status = "proposed"
+    fact.value, fact.quote = result.value, result.quote
+    fact.quote_redacted = result.quote_redacted
+    fact.source_id, fact.source_url = result.source.id, result.source.url
+    fact.source_type = result.source.source_type
+    fact.group_level = result.group_level
+    fact.publisher = result.source.publisher[:300]
+    fact.author = result.source.author
+    fact.fetched_at = result.source.fetched_at

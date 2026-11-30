@@ -18,6 +18,7 @@
 {% set pg2 = pg[1].split('{pages}') %}
 <style>
 @page { @bottom-right { content: "{{ pg[0] }}" counter(page) "{{ pg2[0] }}" counter(pages) "{{ pg2[1] }}"; } }
+.vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>
 </head>
 <body>
@@ -82,7 +83,11 @@
 {% else %}
 {% for f in section.fields %}
 <div class="pf">
-  <div class="l">{{ f.label }}{% if f.people %}<span class="hint">{{ s.about_people }}</span>{% endif %}</div>
+  {% if f.position %}
+  <div class="l"><span class="vh">{{ f.position }}</span></div>
+  {% else %}
+  <div class="l">{{ f.label }}{% if f.count %}<span class="hint">{{ f.count }}</span>{% endif %}{% if f.people %}<span class="hint">{{ s.about_people }}</span>{% endif %}</div>
+  {% endif %}
   <div class="body">
   {% if f.state == 'fact' %}
     <div class="v">{{ f.value | redacted }}</div>

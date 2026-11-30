@@ -21,6 +21,7 @@ import {
   type ProfileDefinition,
   type Run,
 } from "../lib/api";
+import { fieldRows, groupFacts } from "../lib/factGroups";
 import { countryName, formatDate } from "../lib/format";
 import { hostOf, safeHttpUrl, websiteUrl } from "../lib/safeUrl";
 import { useTitle } from "../lib/useTitle";
@@ -583,7 +584,8 @@ function DemoFacts({
   review: ReviewControls;
 }) {
   const { t } = useTranslation();
-  const byField = new Map(profile.facts.map((fact) => [fact.field, fact]));
+  // A list field (#230) has one fact per entry, in entry order.
+  const byField = groupFacts(profile.facts);
   const uncovered = new Set(profile.run.uncovered_sections);
   return (
     <>
@@ -603,16 +605,17 @@ function DemoFacts({
             ) : (
               <FactList label={section.label}>
                 {(nav) =>
-                  fields.map((field, index) => (
+                  fieldRows(fields, byField).map(({ field, fact, n, total }, index) => (
                     <FactRow
-                      key={field.id}
+                      key={fact?.id ?? field.id}
                       label={field.label}
-                      fact={byField.get(field.id) ?? null}
+                      fact={fact}
                       notCovered={sectionUncovered && !byField.has(field.id)}
                       concernsPeople={field.concerns_people}
                       certification={field.certification}
                       nav={nav(index)}
                       review={review}
+                      entry={{ n, total }}
                     />
                   ))
                 }

@@ -129,6 +129,45 @@
           {"field": "production_sites", "status": "found", "value": "Kunshan, China", "quote": "has opened a new production plant in Kunshan, China", "source_id": "6a0e1d2c-0000-4000-8000-000000000006"}
         ]}
       ]
+    },
+    {
+      "id": "multi-plant-list",
+      "description": "#230, fictional supplier (no personal data). Production sites is a list field: three sources name four distinct plants, one of them twice in different spellings. Expected, in order: Bulle and Newnan from the supplier's own page (the Newnan of the trade-press page is merged into the first), Lerma from the trade press, Kunshan from the group's website, labelled with the group.",
+      "identity": {
+        "legal_name": "Halvorsen Closures SA",
+        "website": "https://www.halvorsen-closures.example",
+        "country": "CH",
+        "group_name": "Halvorsen Group AG",
+        "group_website": "https://www.halvorsen-group.example"
+      },
+      "fields": ["production_sites"],
+      "sources": [
+        {"id": "7b1f2e3d-0000-4000-8000-000000000230", "url": "https://www.halvorsen-closures.example/about", "source_type": "supplier_claim", "text": "Halvorsen Closures SA produces closures in its plants in Bulle, Switzerland, and Newnan, Georgia (USA)."},
+        {"id": "7b1f2e3d-0000-4000-8000-000000000231", "url": "https://packaging-trade-press.example/news/halvorsen-lerma", "source_type": "third_party", "text": "Halvorsen Closures SA has opened a plant in Lerma, Mexico. The company also runs its Newnan plant in Georgia."},
+        {"id": "7b1f2e3d-0000-4000-8000-000000000232", "url": "https://www.halvorsen-group.example/locations", "source_type": "third_party", "text": "Halvorsen Group AG operates a moulding plant in Kunshan, China."}
+      ],
+      "expected": {},
+      "expected_list": {
+        "production_sites": [
+          {"values": ["bulle, switzerland", "bulle"], "group_level": null},
+          {"values": ["newnan, georgia (usa)", "newnan, georgia", "newnan"], "group_level": null},
+          {"values": ["lerma, mexico", "lerma"], "group_level": null},
+          {"values": ["kunshan, china", "kunshan"], "group_level": "Halvorsen Group AG"}
+        ]
+      },
+      "recorded": [
+        {"extractions": [
+          {"field": "production_sites", "status": "found", "value": "Bulle, Switzerland", "quote": "produces closures in its plants in Bulle, Switzerland, and Newnan, Georgia (USA)", "source_id": "7b1f2e3d-0000-4000-8000-000000000230"},
+          {"field": "production_sites", "status": "found", "value": "Newnan, Georgia (USA)", "quote": "produces closures in its plants in Bulle, Switzerland, and Newnan, Georgia (USA)", "source_id": "7b1f2e3d-0000-4000-8000-000000000230"}
+        ]},
+        {"extractions": [
+          {"field": "production_sites", "status": "found", "value": "Lerma, Mexico", "quote": "Halvorsen Closures SA has opened a plant in Lerma, Mexico", "source_id": "7b1f2e3d-0000-4000-8000-000000000231"},
+          {"field": "production_sites", "status": "found", "value": "Newnan, Georgia", "quote": "The company also runs its Newnan plant in Georgia", "source_id": "7b1f2e3d-0000-4000-8000-000000000231"}
+        ]},
+        {"extractions": [
+          {"field": "production_sites", "status": "found", "value": "Kunshan, China", "quote": "Halvorsen Group AG operates a moulding plant in Kunshan, China", "source_id": "7b1f2e3d-0000-4000-8000-000000000232"}
+        ]}
+      ]
     }
   ]
 }

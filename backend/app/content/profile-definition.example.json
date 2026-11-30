@@ -45,9 +45,10 @@
           "id": "production_sites",
           "labels": { "en": "Production sites", "fr": "Sites de production" },
           "kind": "fact",
-          "extraction_hint": "The locations (city and country) of the production sites.",
+          "extraction_hint": "The production sites (city and country, or site name): one item per site named. A statement giving only a number of sites or only countries is one item.",
           "header_detail": true,
-          "gap_search": true
+          "gap_search": true,
+          "list": true
         },
         {
           "id": "main_products",
