@@ -16,10 +16,20 @@ def with_group_facts() -> list[FactOut]:
     """Every fact of the card, the plants as an entity plant, a group plant and a sister plant."""
     plants = [
         fact(PLANTS, SECTION, value="Montclair-sur-Loire, France"),
-        fact(PLANTS, SECTION, value="Hamburg-Harburg, Germany", group_level=GROUP,
-             group_scope="group"),
-        fact(PLANTS, SECTION, value="Leeds, United Kingdom", group_level="Aldermoor UK Ltd",
-             group_scope="other_entity"),
+        fact(
+            PLANTS,
+            SECTION,
+            value="Hamburg-Harburg, Germany",
+            group_level=GROUP,
+            group_scope="group",
+        ),
+        fact(
+            PLANTS,
+            SECTION,
+            value="Leeds, United Kingdom",
+            group_level="Aldermoor UK Ltd",
+            group_scope="other_entity",
+        ),
     ]
     facts: list[FactOut] = []
     for item in all_facts():

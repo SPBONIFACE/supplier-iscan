@@ -1,7 +1,8 @@
-"""`group_scope` on every fact the API returns (#234): `group` when `group_level` names the confirmed
-identity's parent group, `other_entity` when it names another entity of the group (#209), null for
-an entity fact and for `not_found`. Derived when the fact is read: GET /runs/{id}/facts,
-GET /comparison, PATCH /facts/{id}; a demo copy stored before #234 still reads."""
+"""`group_scope` on every fact the API returns (#234): `group` when `group_level` names the
+confirmed identity's parent group, `other_entity` when it names another entity of the group
+(#209), null for an entity fact and for `not_found`. Derived when the fact is read:
+GET /runs/{id}/facts, GET /comparison, PATCH /facts/{id}; a demo copy stored before #234 still
+reads."""
 
 import uuid
 from typing import Any
@@ -77,8 +78,9 @@ def run_with_group(
 ) -> tuple[uuid.UUID, dict[str, uuid.UUID]]:
     """A finished run whose identity has a parent group: an entity plant, a group plant, a sister
     plant (as three entries of the list field) and a field not found."""
-    run_id = create_run(engine, organisation_id, legal_name="Aldermoor", status="completed",
-                        enqueue=False)
+    run_id = create_run(
+        engine, organisation_id, legal_name="Aldermoor", status="completed", enqueue=False
+    )
     with Session(engine) as db:
         run = db.get(ProfileRun, run_id)
         assert run is not None
@@ -88,10 +90,12 @@ def run_with_group(
         db.commit()
     ids = {
         "entity": add_fact(engine, organisation_id, run_id, PLANTS, "Montclair-sur-Loire, France"),
-        "group": add_fact(engine, organisation_id, run_id, f"{PLANTS}#2",
-                          "Hamburg-Harburg, Germany", GROUP),
-        "sister": add_fact(engine, organisation_id, run_id, f"{PLANTS}#3",
-                           "Leeds, United Kingdom", SISTER),
+        "group": add_fact(
+            engine, organisation_id, run_id, f"{PLANTS}#2", "Hamburg-Harburg, Germany", GROUP
+        ),
+        "sister": add_fact(
+            engine, organisation_id, run_id, f"{PLANTS}#3", "Leeds, United Kingdom", SISTER
+        ),
         "missing": add_fact(engine, organisation_id, run_id, "capacity", None),
     }
     return run_id, ids
