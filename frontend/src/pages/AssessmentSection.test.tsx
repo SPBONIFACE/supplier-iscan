@@ -826,15 +826,24 @@ describe("fit criteria and drafting", () => {
   it("redrafts recommendations, shows the drafting indicator and says when nothing new was added", async () => {
     const user = userEvent.setup();
     const panel = await openCard();
+    // The button exists once the first read of the assessment is done: only then the drafting is arranged,
+    // so that first read cannot take the "pending" answer meant for the drafting (#217).
+    const redraft = (await within(panel).findByRole("button", {
+      name: "Redraft recommendations",
+    })) as HTMLButtonElement;
+    expect(redraft.disabled).toBe(false);
     mocks.draftRunRecommendations.mockResolvedValue(
       ok({ part: "recommendations", status: "queued" }),
     );
-    mocks.getRunAssessment
-      .mockResolvedValueOnce(ok(withItems(recoFirst, { pending: ["recommendations"] })))
-      .mockResolvedValue(ok(withItems(recoFirst)));
-    await user.click(await within(panel).findByRole("button", { name: "Redraft recommendations" }));
+    // The drafting stays pending until the test has seen the indicator, whatever the polling timing.
+    let finished = false;
+    mocks.getRunAssessment.mockImplementation(async () =>
+      ok(withItems(recoFirst, finished ? {} : { pending: ["recommendations"] })),
+    );
+    await user.click(redraft);
 
     expect(await within(panel).findByText("Drafting recommendations…")).toBeTruthy();
+    finished = true;
     expect(
       await within(panel).findByText(/No new draft was added/, {}, { timeout: 3000 }),
     ).toBeTruthy();
