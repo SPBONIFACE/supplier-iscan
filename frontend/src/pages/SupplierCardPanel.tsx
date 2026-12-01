@@ -22,6 +22,7 @@ import {
   ExternalLink,
   FactList,
   FactRow,
+  GroupTag,
   IAF_CERTSEARCH_URL,
   Redacted,
   SourceTypeLabel,
@@ -548,16 +549,20 @@ function JoinedValues({
   entries,
   field,
   prefix,
+  tagged = false,
 }: {
   entries: Fact[];
   field: ProfileField;
   prefix: string;
+  /** The "Group" tag in front of a group-level value: the header details only (#234). */
+  tagged?: boolean;
 }) {
   return (
     <>
       {entries.map((fact, index) => (
         <Fragment key={fact.id}>
           {index > 0 ? " · " : null}
+          {tagged ? <GroupTag scope={fact.group_scope} /> : null}
           <Redacted text={fact.value ?? ""} />
           <NoteRef fact={fact} slot={slotOf(prefix, field, index)} field={field.label} />
         </Fragment>
@@ -650,7 +655,7 @@ function HeaderDetails({ details, byField }: { details: Figure[]; byField: Map<s
                 <span className="not-covered-field">{t("card.notCoveredField")}</span>
               ) : entries.length > 0 ? (
                 <>
-                  <JoinedValues entries={entries} field={field} prefix="hd" />
+                  <JoinedValues entries={entries} field={field} prefix="hd" tagged />
                   {entries.map((fact, index) => (
                     <NotePanel
                       key={fact.id}

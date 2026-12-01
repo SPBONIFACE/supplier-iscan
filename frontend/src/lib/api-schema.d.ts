@@ -1156,6 +1156,11 @@ export interface components {
             source_type: components["schemas"]["SourceType"] | null;
             /** @description The legal name of the entity's parent group, or the name of another entity of the group as printed in the source, when the evidence is about the group rather than the confirmed entity: shown as "Group level: <name>". Null for a fact about the entity itself and for `not_found`. */
             group_level: string | null;
+            /**
+             * @description What `group_level` names, derived when the fact is read (#234): `group` when it is the confirmed identity's parent group (the card shows the "Group" tag, FR "Groupe", in front of the value), `other_entity` when it is another entity of the group (#209; no tag), null when `group_level` is null.
+             * @enum {string|null}
+             */
+            readonly group_scope: "group" | "other_entity" | null;
             /** @description The site name or, failing that, the domain of the source. */
             publisher: string | null;
             /** @description The author of the source when it names one (a PDF); otherwise null. */

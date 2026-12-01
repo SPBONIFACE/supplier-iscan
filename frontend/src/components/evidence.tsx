@@ -147,6 +147,16 @@ export function GroupLevelLabel({ name }: { name: Fact["group_level"] }) {
   return name ? <span className="ev">{t("card.groupLevel", { name })}</span> : null;
 }
 
+/**
+ * The "Group" tag (FR "Groupe") in front of a value that belongs to the supplier's parent group (#234,
+ * mock-up 230-card-production-sites). Only for `group_scope` "group": another entity of the group
+ * (#209) and the entity itself get none. Text, read with the value; on the card page only.
+ */
+export function GroupTag({ scope }: { scope: Fact["group_scope"] }) {
+  const { t } = useTranslation();
+  return scope === "group" ? <span className="scope">{t("card.groupTag")}</span> : null;
+}
+
 type QuoteProps = {
   fact: Fact;
   fieldLabel: string;
@@ -427,6 +437,7 @@ export function FactRow({
           ) : evidence ? (
             <>
               <span className="f-value">
+                <GroupTag scope={evidence.group_scope} />
                 <Redacted text={evidence.value ?? ""} />
               </span>
               <NoteRef fact={evidence} slot={slot} field={label} />
