@@ -183,6 +183,8 @@ class FactOut(BaseModel):
     source_url: str | None
     source_type: Literal["supplier_claim", "third_party"] | None
     group_level: str | None
+    # Derived when the fact is read (#234). The default keeps a demo copy stored before #234 valid.
+    group_scope: Literal["group", "other_entity"] | None = None
     publisher: str | None
     author: str | None
     fetched_at: datetime | None
@@ -397,6 +399,16 @@ def proposed_counts(
     return {run_id: count for run_id, count in rows}
 
 
+def run_group_name(db: DbSession, scope: OrganisationScope, run: ProfileRun) -> str | None:
+    """The parent group of the run's confirmed identity (#195), to derive `group_scope`."""
+    return db.scalar(
+        select(SupplierIdentity.group_name).where(
+            SupplierIdentity.organisation_id == scope.organisation_id,
+            SupplierIdentity.id == run.identity_id,
+        )
+    )
+
+
 def user_emails(
     db: DbSession, scope: OrganisationScope, ids: set[uuid.UUID | None]
 ) -> dict[uuid.UUID, str]:
@@ -412,12 +424,29 @@ def user_emails(
     return {user_id: email for user_id, email in rows}
 
 
+def group_scope(
+    group_level: str | None, group_name: str | None
+) -> Literal["group", "other_entity"] | None:
+    """What a fact's `group_level` names (#234): the confirmed identity's parent group (`group`),
+    another entity of the group (`other_entity`, #209), or nothing (None). Extraction stores the
+    parent group's legal name as is for a group-level fact (#195), and for a passage about the
+    parent group itself (#209), so the comparison is exact."""
+    if not group_level:
+        return None
+    return "group" if group_name and group_level == group_name else "other_entity"
+
+
 def fact_out(
-    fact: Fact, certification: bool, certsearch: str, emails: dict[uuid.UUID, str] | None = None
+    fact: Fact,
+    certification: bool,
+    certsearch: str,
+    emails: dict[uuid.UUID, str] | None = None,
+    group_name: str | None = None,
 ) -> FactOut:
     """A fact as the API shows it; `certification` is the field's flag in the profile definition.
-    `emails` maps member ids to emails (see `user_emails`). Every entry of a `list` field shows
-    the field id, never its stored key `<field id>#<n>` (#230)."""
+    `emails` maps member ids to emails (see `user_emails`); `group_name` is the parent group of the
+    run's identity, from which `group_scope` is derived. Every entry of a `list` field shows the
+    field id, never its stored key `<field id>#<n>` (#230)."""
     return FactOut(
         id=fact.id,
         section=fact.section,
@@ -430,6 +459,7 @@ def fact_out(
         source_url=fact.source_url,
         source_type=fact.source_type,  # type: ignore[arg-type]
         group_level=fact.group_level,
+        group_scope=group_scope(fact.group_level, group_name),
         publisher=fact.publisher,
         author=fact.author,
         fetched_at=fact.fetched_at,
@@ -599,6 +629,7 @@ def list_facts(id: str, scope: MemberContentScoped, db: DbSession, request: Requ
     stored = grouped(rows, lambda fact: fact.field)
     certsearch = load_extraction_settings().certsearch_url
     emails = user_emails(db, scope, {fact.reviewed_by for fact in rows})
+    group_name = run_group_name(db, scope, run)
     definition: ProfileDefinition = request.app.state.profile_definition
     items = []
     for section in definition.sections:
@@ -606,7 +637,7 @@ def list_facts(id: str, scope: MemberContentScoped, db: DbSession, request: Requ
             if item.kind != "fact":
                 continue
             for fact in stored.get(item.id, []):
-                items.append(fact_out(fact, item.certification, certsearch, emails))
+                items.append(fact_out(fact, item.certification, certsearch, emails, group_name))
     return FactListOut(items=items)
 
 

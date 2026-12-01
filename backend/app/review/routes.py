@@ -33,7 +33,14 @@ from app.models.buyer import BUYER_CONTEXT
 from app.models.runs import FINISHED_STATUSES
 from app.organisations.scope import MemberContentScoped, OrganisationScope
 from app.profile_definition import ProfileDefinition
-from app.runs.routes import AssessmentStatementOut, FactOut, fact_out, statement_out, user_emails
+from app.runs.routes import (
+    AssessmentStatementOut,
+    FactOut,
+    fact_out,
+    run_group_name,
+    statement_out,
+    user_emails,
+)
 
 router = APIRouter(tags=["review"])
 
@@ -116,11 +123,13 @@ def review_fact(
         _no_text(body.value, "value")
 
     def out() -> FactOut:
+        run = db.get(ProfileRun, fact.run_id)
         return fact_out(
             fact,
             _certification(definition, fact.field),
             load_extraction_settings().certsearch_url,
             user_emails(db, scope, {fact.reviewed_by}),
+            run_group_name(db, scope, run) if run is not None else None,
         )
 
     if not _finished(db, fact.run_id):
