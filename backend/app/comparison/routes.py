@@ -103,8 +103,10 @@ def get_comparison(
     items = []
     for run_id in ids:
         run = found[run_id]
+        identity = identities.get(run.identity_id)
+        group_name = identity.group_name if identity else None
         facts = [
-            fact_out(fact, item.certification, certsearch, emails)
+            fact_out(fact, item.certification, certsearch, emails, group_name)
             for section in definition.sections
             for item in section.fields
             if item.kind == "fact"

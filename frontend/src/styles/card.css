@@ -663,6 +663,19 @@ body.ts-page .wrap {
 .tearsheet .f-src .ev {
   margin-right: 0.5rem;
 }
+/* the "Group" tag in front of a group-level value, fact rows and header details (#234, mock-up
+   230-card-production-sites, `.scope`) */
+.tearsheet .scope {
+  display: inline-block;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  font: 700 0.6875rem / 1.4 var(--ts-head);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ts-ink);
+  vertical-align: 0.1em;
+  margin-right: 0.3rem;
+}
 .tearsheet .missing {
   padding-left: 0;
   border-left: 0;

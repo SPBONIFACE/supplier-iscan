@@ -379,6 +379,7 @@
     },
     "redactedExtract": "Redacted extract",
     "groupLevel": "Group level: {{name}}",
+    "groupTag": "Group",
     "redacted": "redacted",
     "foundIn": "Found in <cite>{{source}}</cite> on {{date}}",
     "quoteTitle": "Quote · {{field}}",

@@ -99,6 +99,7 @@ export const makeFact = (fieldId: string, section: string, changes: Partial<Fact
   source_url: "https://corvane-precision.example/about",
   source_type: "supplier_claim",
   group_level: null,
+  group_scope: null,
   publisher: "corvane-precision.example",
   author: null,
   fetched_at: "2026-10-26T10:05:00Z",
