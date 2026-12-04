@@ -281,9 +281,8 @@ def _publish(
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT, content={"detail": ALREADY_PUBLISHED}
         )
-    except BaseException:
-        storage.discard(key)
-        raise
+    # Any other failure leaves the file in place: the commit may have reached the database, and an
+    # unreferenced file is harmless where a referenced one that is gone is not.
     logger.info(
         "Document version %s published by %s (%s, %s, material=%s)",
         version.id,
