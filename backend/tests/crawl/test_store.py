@@ -125,3 +125,15 @@ def test_the_database_suppression_list_matches_active_domain_entries_and_subdoma
     assert not suppression.is_suppressed("notblocked.example")
     assert not suppression.is_suppressed("removed.example")
     assert not suppression.is_suppressed("other.example")  # a person's name is not a domain
+
+
+def test_an_internationalised_host_matches_its_ascii_entry(engine: Engine) -> None:
+    """#46: entries are stored in ASCII (IDNA) form; the crawled host is compared in that form."""
+    with Session(engine) as db:
+        db.add(SuppressionEntry(kind="domain", value="xn--bcher-kva.example"))
+        db.commit()
+    suppression = DatabaseSuppressionList(Database(None, engine))
+
+    assert suppression.is_suppressed("bücher.example")
+    assert suppression.is_suppressed("shop.Bücher.example.")
+    assert not suppression.is_suppressed("bucher.example")
