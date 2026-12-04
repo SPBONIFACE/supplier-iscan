@@ -8,9 +8,11 @@ from typing import Any
 
 import pytest
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.demo import pdf_cache
+from app.models import DemoProfile
 from tests.demo.support import build, finished_run
 from tests.support import make_client
 
@@ -69,13 +71,39 @@ def test_replacing_the_demo_set_never_serves_a_stale_file(
     assert client.get(f"/demo/profiles/{old.id}/pdf").status_code == 200
 
     # The command replaces the set; this process's cache still holds a file for the old id.
-    pdf_cache._cache[(old.id, "en")] = b"%PDF-stale"
+    for key in list(pdf_cache._cache):
+        pdf_cache._cache[key] = b"%PDF-stale"
     new = build(engine, demo)[0]
 
     assert client.get(f"/demo/profiles/{old.id}/pdf").status_code == 404  # the old id is gone
     fresh = client.get(f"/demo/profiles/{new.id}/pdf")
     assert fresh.status_code == 200 and b"stale" not in fresh.content
-    assert (old.id, "en") not in pdf_cache._cache  # the command in this process clears it
+    # the command in this process clears it
+    assert not any(key[0] == old.id for key in pdf_cache._cache)
+
+
+def test_an_edit_of_the_row_in_another_process_never_serves_a_stale_file(
+    engine: Engine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#46: the suppression job edits a demo row in place, in the worker process; this process's
+    cache is not cleared, but the key holds the content version, so the old file is not served."""
+    render = FakeRender()
+    monkeypatch.setattr("app.demo.routes.render_pdf", render)
+    demo = finished_run(engine, settings)
+    profile = build(engine, demo)[0]
+    client = make_client(settings=demo.settings, engine=engine)
+    before = client.get(f"/demo/profiles/{profile.id}/pdf").content
+
+    with Session(engine) as db:
+        row = db.get(DemoProfile, profile.id)
+        assert row is not None
+        row.supplier_name = row.supplier_name + " (edited)"
+        db.commit()
+
+    after = client.get(f"/demo/profiles/{profile.id}/pdf").content
+    assert after != before and render.calls == 2
+    assert client.get(f"/demo/profiles/{profile.id}/pdf").content == after  # cached again
+    assert render.calls == 2
 
 
 def test_the_cache_is_bounded() -> None:

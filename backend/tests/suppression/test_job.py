@@ -4,6 +4,7 @@ re-check, and the regressions of later runs (#17 crawl path, #19 redaction gate)
 Invented names and domains only.
 """
 
+import json
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from app.config import Settings
 from app.crawl import DatabaseSuppressionList, excluded_sources
 from app.crawl.permissions import EXCLUSION_MESSAGE, check_domain
 from app.db import Database
+from app.demo import pdf_cache
 from app.extraction.grounding import normalise, quote_in_text
 from app.models import (
     AssessmentItem,
@@ -38,9 +40,12 @@ from app.runs.stages import StageContext, no_op
 from app.suppression import job as suppression_job
 from app.suppression.job import MAX_ATTEMPTS, SUPPRESSION_JOB
 from tests.admin_support import sign_in
+from tests.demo.support import AUTHOR as DEMO_AUTHOR
+from tests.demo.support import build, finished_run
 from tests.extraction.support import add_source
 from tests.factories import create_organisation
 from tests.runs_support import create_run, work
+from tests.support import make_client
 
 PATH = "/admin/suppression-entries"
 NAME = "Orla Quennevic"
@@ -297,6 +302,23 @@ def test_running_the_job_twice_changes_nothing_more(
     assert status_of(client, domain_id)["profiles_affected"] == 1
 
 
+def test_a_second_run_of_the_same_job_keeps_the_count(
+    client: TestClient, engine: Engine, settings: Settings
+) -> None:
+    """A job that outlives its lease is claimed by another worker: that run changes nothing and
+    must not reset the recorded count to 0."""
+    sign_in(client, engine, role="admin")
+    Profile(engine)
+    entry_id = add(client, "person_name", NAME)
+    drain(engine, settings)
+    assert status_of(client, entry_id)["profiles_affected"] == 1
+
+    again = suppression_job.apply_entry(Database(None, engine), uuid.UUID(entry_id), lambda: None)
+
+    assert again == 1
+    assert status_of(client, entry_id) == {"status": "completed", "profiles_affected": 1}
+
+
 # Domain entries
 
 
@@ -403,6 +425,74 @@ def test_the_demo_profiles_are_covered(
     assert stored.run["excluded_sources"] == [{"domain": DOMAIN, "message": EXCLUSION_MESSAGE}]
     assert status_of(client, name_id)["profiles_affected"] == 1
     assert status_of(client, domain_id)["profiles_affected"] == 1
+
+
+def card_dump(card: Any) -> bytes:
+    """A fake PDF renderer (the real one needs Pango): it writes out what the card shows."""
+    return json.dumps(
+        {
+            "facts": [[fact.field, fact.value, fact.quote, fact.author] for fact in card.facts],
+            "excluded": [source.domain for source in card.run.excluded_sources],
+        }
+    ).encode()
+
+
+def test_the_demo_pdf_served_after_the_job_shows_its_effects(
+    engine: Engine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA defect on #240: the demo PDF cache lives in the API process and the job runs in the
+    worker; the PDF served after the job must still reflect it (real demo routes, real job)."""
+    monkeypatch.setattr("app.demo.routes.render_pdf", card_dump)
+    pdf_cache.clear()
+    demo = finished_run(engine, settings)
+    profile = build(engine, demo)[0]
+    # A name that reached the demo copy (in a fact the domain entry does not touch).
+    with Session(engine) as db:
+        row = db.get(DemoProfile, profile.id)
+        assert row is not None
+        facts = [dict(fact) for fact in row.facts]
+        named = next(fact for fact in facts if fact["field"] != "quality_management")
+        named["value"] = f"Led by {NAME}"
+        row.facts = facts
+        db.commit()
+    named_field = named["field"]
+    client = make_client(settings=demo.settings, engine=engine)
+    sign_in(client, engine, role="admin")
+    pdf = f"/demo/profiles/{profile.id}/pdf"
+
+    def served() -> dict[str, Any]:
+        response = client.get(pdf)
+        assert response.status_code == 200, response.text
+        return dict(json.loads(response.content))
+
+    def quality() -> list[Any]:
+        return next(fact for fact in served()["facts"] if fact[0] == "quality_management")
+
+    def value_of(field: str) -> Any:
+        return next(fact for fact in served()["facts"] if fact[0] == field)[1]
+
+    before = served()
+    assert quality()[1] is not None and quality()[2] is not None
+    assert value_of(named_field) == f"Led by {NAME}"
+    assert before["excluded"] == []
+    assert DEMO_AUTHOR not in json.dumps(before)  # the demo build strips the author
+    assert served() == before  # cached: the same file again
+
+    add(client, "domain", "registry.example")
+    drain(engine, settings)
+
+    after_domain = served()
+    assert after_domain["excluded"] == ["registry.example"]
+    assert quality()[1] is None and quality()[2] is None
+
+    add(client, "person_name", NAME)
+    drain(engine, settings)
+
+    after_name = served()
+    assert "Quennevic" not in json.dumps(after_name)
+    assert value_of(named_field) == f"Led by {OMISSION}"
+    assert after_name["excluded"] == ["registry.example"]
+    pdf_cache.clear()
 
 
 # Removal

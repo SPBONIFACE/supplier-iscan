@@ -343,10 +343,15 @@ def apply_entry(database: Database, entry_id: uuid.UUID, beat: Callable[[], None
         beat()
         changes = apply_entries(db, [entry])
         beat()
+        affected = changes.profiles
+        if entry.redaction_status == "completed" and entry.redaction_profiles_affected:
+            # A second run of the same job (its lease expired and another worker claimed it)
+            # finds the work done: it adds to the count, never resets it to 0.
+            affected += entry.redaction_profiles_affected
         entry.redaction_status = "completed"
-        entry.redaction_profiles_affected = changes.profiles
+        entry.redaction_profiles_affected = affected
         db.commit()
-        return changes.profiles
+        return affected
 
 
 def _mark_failed(database: Database, entry_id: uuid.UUID) -> None:
