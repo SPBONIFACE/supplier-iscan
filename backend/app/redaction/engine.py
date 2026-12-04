@@ -315,6 +315,24 @@ def _forced_spans(text: str, context: RedactionContext) -> list[Span]:
     return spans
 
 
+def forced_name_spans(text: str, names: Sequence[str]) -> list[Span]:
+    """Where the given names occur in `text`, merged as `Redactor.redact` merges its omissions.
+
+    This is the matching of `RedactionContext.names` (whole words, ignoring case and accents, the
+    German transliteration included), and nothing else: no detector, no email or phone pass. The
+    suppression job (#46) uses it on text already stored. A name written in Han characters is
+    matched only where it stands apart (a Han character is a word character), as in the gate.
+    """
+    if not text or not names:
+        return []
+    return _merge(_forced_spans(text, RedactionContext(names=tuple(names))), text)
+
+
+def apply_omissions(text: str, spans: Sequence[Span]) -> str:
+    """`text` with each span replaced by the omission mark `[…]`."""
+    return Redactor._apply(text, list(spans))
+
+
 def _key(token: str) -> str:
     folded = fold(token.strip(".,;:()[]{}\"'"))[0].replace(".", "")
     return re.split("['\u2019]", folded)[-1]

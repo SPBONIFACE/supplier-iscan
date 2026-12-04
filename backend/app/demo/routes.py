@@ -273,7 +273,12 @@ def get_demo_profile_pdf(id: str, request: Request, db: DemoDb, lang: LangQuery 
         return render_pdf(card)
 
     try:
-        content = pdf_cache.cached_pdf(row.id, lang, render)
+        # The version changes with any edit of the row (the suppression job, #46, edits it in the
+        # worker process), so a file rendered before the edit is never served after it.
+        version = pdf_cache.content_version(
+            row.supplier_name, row.run, row.facts, row.assessment, row.sources
+        )
+        content = pdf_cache.cached_pdf(row.id, lang, render, version=version)
     except pdf_cache.Busy:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

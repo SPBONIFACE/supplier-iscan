@@ -31,6 +31,7 @@ from app.runs.stages import (
     classify,
     pause_reason,
 )
+from app.suppression.job import recheck_run
 from app.telemetry import current as telemetry
 from app.telemetry import record_failure, span, stage_span
 
@@ -182,6 +183,8 @@ def execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
         count_finished(env.database, run_id),
     ):
         _execute_run(env, run_id)
+        # A suppression entry added while the run was storing sources (#46) is applied to it now.
+        recheck_run(env.database, run_id)
 
 
 def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:

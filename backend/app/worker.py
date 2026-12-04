@@ -37,6 +37,8 @@ from app.runs.executor import (
     fail_run,
 )
 from app.runs.stages import DEFAULT_STAGES, LeaseLost, Stage
+from app.suppression.job import SUPPRESSION_JOB
+from app.suppression.job import process_job as process_suppression_job
 from app.telemetry import TRACEPARENT, context_from_traceparent, span
 from app.telemetry.setup import configure
 
@@ -76,9 +78,14 @@ def work_once(
 ) -> bool:
     """Claim and execute one job. False when there was none."""
     with database.session() as db:
-        job = queue.claim(db, worker_id, settings.run_lease, now(), (RUN_JOB, ASSESSMENT_JOB))
+        job = queue.claim(
+            db, worker_id, settings.run_lease, now(), (RUN_JOB, ASSESSMENT_JOB, SUPPRESSION_JOB)
+        )
     if job is None:
         return False
+    if job.kind == SUPPRESSION_JOB:
+        # Applying a suppression entry to existing profiles (#46): no run involved.
+        return process_suppression_job(database, worker_id, settings.run_lease, now, job)
     run_id = uuid.UUID(job.payload["run_id"])
     # The job carries the trace of the request that queued it: the worker continues it.
     with span(

@@ -82,6 +82,17 @@ def heartbeat(
     return bool(result.rowcount == 1)  # type: ignore[attr-defined]
 
 
+def retry(db: Session, job_id: uuid.UUID, worker_id: str) -> None:
+    """Put the job back in the queue after a failed attempt, if it is still this worker's. The
+    caller bounds the attempts (`ClaimedJob.attempts`)."""
+    db.execute(
+        update(Job)
+        .where(Job.id == job_id, Job.state == "running", Job.locked_by == worker_id)
+        .values(state="queued", locked_by=None, lease_expires_at=None)
+    )
+    db.commit()
+
+
 def finish(db: Session, job_id: uuid.UUID, worker_id: str, now: datetime, ok: bool = True) -> None:
     """Close the job, if it is still this worker's."""
     db.execute(
