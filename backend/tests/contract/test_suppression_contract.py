@@ -61,13 +61,14 @@ def test_suppression_responses_match_the_contract(client: TestClient, engine: En
     check(client.post(PATH, json=body), PATH, "post", 403)
     check(client.get(HISTORY), HISTORY, "get", 403)
     check(client.get(f"{PATH}/{entry_id}/status"), STATUS, "get", 403)
-    check(send_with_session(client, "GET", f"{PATH}/{entry_id}/status", None), STATUS, "get", 401)
     check(
         client.request("DELETE", f"{PATH}/{uuid.uuid4()}", json={"reason": "r"}),
         ITEM,
         "delete",
         403,
     )
+    # Last: this helper clears the client's cookie jar.
+    check(send_with_session(client, "GET", f"{PATH}/{entry_id}/status", None), STATUS, "get", 401)
 
 
 @pytest.mark.parametrize(
