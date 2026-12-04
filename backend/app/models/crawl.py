@@ -14,6 +14,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -26,6 +27,7 @@ from app.models.ownership import OrganisationOwned
 ROBOTS_RESULTS = ("not_checked", "found", "missing", "ai_blocked", "blocked", "unreachable")
 CRAWL_DECISIONS = ("allowed", "excluded", "not_crawled", "blocked")
 SUPPRESSION_KINDS = ("domain", "person_name")
+REDACTION_STATUSES = ("pending", "completed", "failed")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -57,6 +59,10 @@ class SuppressionEntry(Base):
     __tablename__ = "suppression_entries"
     __table_args__ = (
         CheckConstraint(_in("kind", SUPPRESSION_KINDS), name="kind"),
+        CheckConstraint(
+            "redaction_status IS NULL OR " + _in("redaction_status", REDACTION_STATUSES),
+            name="redaction_status",
+        ),
         Index("ix_suppression_entries_kind_value", "kind", "value"),
     )
 
@@ -70,4 +76,9 @@ class SuppressionEntry(Base):
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     removal_reason: Mapped[str | None] = mapped_column(String(500))
+    # The job that applies the entry to existing profiles (#46): `pending`, `completed` or
+    # `failed`, and once completed the number of profiles it changed. Null for an entry made
+    # before the job existed.
+    redaction_status: Mapped[str | None] = mapped_column(String(20))
+    redaction_profiles_affected: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
