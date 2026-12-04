@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.crawl.permissions import EXCLUSION_MESSAGE, DomainPermission
 from app.db import Database, utc_now
 from app.models import CrawlPermission, SuppressionEntry
+from app.suppression.domains import ascii_domain
 
 
 def record_permission(
@@ -57,13 +58,16 @@ def excluded_sources(
 
 
 class DatabaseSuppressionList:
-    """The active `domain` entries of the suppression list; an entry covers its subdomains."""
+    """The active `domain` entries of the suppression list; an entry covers its subdomains.
+
+    Entries are stored in ASCII (IDNA) form (`app.suppression.domains`); the crawled host is
+    compared in that form too, so an internationalised host matches its entry."""
 
     def __init__(self, database: Database) -> None:
         self._database = database
 
     def is_suppressed(self, domain: str) -> bool:
-        labels = domain.lower().rstrip(".").split(".")
+        labels = ascii_domain(domain).split(".")
         candidates = {".".join(labels[i:]) for i in range(len(labels))}
         with self._database.session() as db:
             return (

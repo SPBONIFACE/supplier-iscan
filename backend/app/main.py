@@ -41,6 +41,7 @@ from app.providers.store import sync_provider_configs
 from app.providers.usage import DbUsageSink
 from app.review.routes import router as review_router
 from app.runs.routes import router as runs_router
+from app.suppression.routes import router as admin_suppression_router
 from app.telemetry.middleware import TelemetryMiddleware
 from app.telemetry.setup import configure as configure_telemetry
 from app.users.routes import router as users_router
@@ -214,6 +215,7 @@ def create_app(
     app.include_router(demo_router)
     app.include_router(admin_organisations_router)
     app.include_router(admin_invitations_router)
+    app.include_router(admin_suppression_router)
     app.include_router(invitations_router)
     return app
 
