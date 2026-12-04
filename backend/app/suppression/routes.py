@@ -4,6 +4,7 @@
     POST   /admin/suppression-entries            add a domain or a person name
     GET    /admin/suppression-entries/history    every addition and removal, newest first
     DELETE /admin/suppression-entries/{id}       remove an entry (mandatory reason)
+    GET    /admin/suppression-entries/{id}/status  the job that applies it to existing profiles
 
 Administrator only: 401 without a session, 403 for a member. Nothing here reads profile content.
 Entry values are personal data for `person_name`: no log line, exception or telemetry attribute
@@ -15,16 +16,20 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import queue
 from app.auth.dependencies import AdministratorPrincipal, require_administrator
 from app.db import DbSession, utc_now
 from app.errors import InvalidField, not_found, parse_resource_id
 from app.models import SuppressionEntry, User
+from app.runs.wake import start_worker_after_response
+from app.settings_dependency import CurrentSettings
 from app.suppression.domains import MalformedDomain, normalise_domain
+from app.suppression.job import SUPPRESSION_JOB
 from app.suppression.names import clean_name, name_key
 
 logger = logging.getLogger(__name__)
@@ -83,6 +88,15 @@ class SuppressionEntryList(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[SuppressionEntryOut]
+
+
+class SuppressionEntryStatusOut(BaseModel):
+    """Mirrors components/schemas/SuppressionEntryStatus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["pending", "completed", "failed"]
+    profiles_affected: int | None
 
 
 class SuppressionEventOut(BaseModel):
@@ -170,7 +184,11 @@ def list_entries(db: DbSession) -> SuppressionEntryList:
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=SuppressionEntryOut)
 def add_entry(
-    body: SuppressionEntryCreate, db: DbSession, principal: AdministratorPrincipal
+    body: SuppressionEntryCreate,
+    db: DbSession,
+    principal: AdministratorPrincipal,
+    background: BackgroundTasks,
+    settings: CurrentSettings,
 ) -> SuppressionEntryOut:
     value = _stored_value(body.kind, body.value)
     db.execute(select(func.pg_advisory_xact_lock(_ADD_LOCK)))
@@ -183,11 +201,34 @@ def add_entry(
         reason=body.reason,
         requested_at=utc_now(),
         added_by=principal.user_id,
+        redaction_status="pending",
     )
     db.add(entry)
+    db.flush()
+    # Existing profiles are changed by a job on the queue, never in this request; the job is
+    # committed with the entry, so the worker always finds both.
+    queue.enqueue(db, SUPPRESSION_JOB, {"entry_id": str(entry.id)})
     db.commit()
+    start_worker_after_response(background, settings)
     logger.info("Suppression entry %s added (%s)", entry.id, entry.kind)
     return _entry_out(entry, {principal.user_id: principal.email})
+
+
+@router.get("/{id}/status", response_model=SuppressionEntryStatusOut)
+def entry_status(id: str, db: DbSession) -> SuppressionEntryStatusOut:
+    """Only the state and the count: no supplier, fact, quote or organisation."""
+    entry = db.get(SuppressionEntry, parse_resource_id(id))
+    if entry is None:
+        raise not_found()
+    state = entry.redaction_status or "pending"
+    return SuppressionEntryStatusOut.model_validate(
+        {
+            "status": state,
+            "profiles_affected": (
+                entry.redaction_profiles_affected if state == "completed" else None
+            ),
+        }
+    )
 
 
 @router.get("/history", response_model=SuppressionHistory)
