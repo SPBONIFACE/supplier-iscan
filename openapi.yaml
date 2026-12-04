@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.20.0
+  version: 0.21.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
@@ -1440,6 +1440,174 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 detail: This invitation has already been used.
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/suppression-entries:
+    get:
+      operationId: listSuppressionEntries
+      tags: [admin]
+      summary: List the active suppression entries
+      description: >-
+        Administrator only. The active entries (not removed), newest first. Only the entries are
+        returned: never a supplier name, fact, quote or any other profile content. A
+        `person_name` value is personal data.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The active entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionEntryList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      operationId: addSuppressionEntry
+      tags: [admin]
+      summary: Add a domain or a person name to the suppression list
+      description: >-
+        Administrator only. Records `requested_at` (now) and `added_by` (the administrator). A
+        `domain` value is stored in the form the crawler matches: lower case, without scheme,
+        user, path, query, port, trailing dot or a leading `www.`, an internationalised name in
+        its ASCII (IDNA) form; an entry covers the domain and its subdomains. A `person_name`
+        value is stored as given, trimmed, with runs of spaces made one. An entry equal to an
+        active entry of the same kind after normalisation (person names compared ignoring case,
+        accents and spacing) answers 409, also when two administrators add it at the same moment.
+        A removed value can be added again. Later runs do not crawl a listed domain and redact a
+        listed name; applying the entry to existing profiles runs in the background (its progress:
+        `GET /admin/suppression-entries/{id}/status`), so the answer does not wait for it. The
+        value is never written to logs or telemetry.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuppressionEntryCreate"
+      responses:
+        "201":
+          description: The entry was added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The same value is already an active entry of this kind.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                detail: This value is already on the suppression list.
+        "422":
+          description: >-
+            The kind is not `domain` or `person_name`; the value or the reason is empty or longer
+            than its maximum (also a domain whose ASCII form is over 300 characters); or the value
+            of a `domain` entry is not a valid domain name. Submitted values are never echoed back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              example:
+                detail: The request is not valid.
+                errors:
+                  - field: value
+                    message: Value is not a valid domain.
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/suppression-entries/history:
+    get:
+      operationId: listSuppressionHistory
+      tags: [admin]
+      summary: The history of the suppression list
+      description: >-
+        Administrator only. Every addition and every removal, with who (the administrator's
+        email), when and the reason, newest first. Removed entries stay in the history.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The events of the suppression list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionHistory"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/suppression-entries/{id}:
+    delete:
+      operationId: removeSuppressionEntry
+      tags: [admin]
+      summary: Remove a suppression entry, stating a reason
+      description: >-
+        Administrator only. Records `removed_at`, `removed_by` and `removal_reason`. The removal
+        applies to future runs only: existing profiles stay redacted, and nothing is restored. An
+        unknown or already removed entry answers 404. Editing an entry is not offered: remove it
+        and add a new one.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuppressionEntryRemoval"
+      responses:
+        "204":
+          description: The entry was removed.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/suppression-entries/{id}/status:
+    get:
+      operationId: getSuppressionEntryStatus
+      tags: [admin]
+      summary: Progress of applying an entry to existing profiles
+      description: >-
+        Administrator only. The state of the background job that applies the entry to the
+        existing profiles of every organisation and to the demo profiles. It carries only the
+        state and, once completed, the number of profiles affected: never a supplier name, fact,
+        quote or organisation. A removed entry keeps the state its job reached.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The state of the job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionEntryStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /invitations/check:
@@ -3612,3 +3780,127 @@ components:
           type: string
           minLength: 1
           maxLength: 1024
+    SuppressionKind:
+      type: string
+      enum: [domain, person_name]
+    SuppressionEntryCreate:
+      type: object
+      additionalProperties: false
+      required: [kind, value, reason]
+      properties:
+        kind:
+          $ref: "#/components/schemas/SuppressionKind"
+        value:
+          description: >-
+            A domain (a URL is accepted: only its host is kept) or a person's name as written in
+            sources. Surrounding spaces are removed; it must not be empty.
+          type: string
+          minLength: 1
+          maxLength: 300
+        reason:
+          description: >-
+            Why the entry is added, for example the reference of the rights request or objection.
+            Surrounding spaces are removed; it must not be empty.
+          type: string
+          minLength: 1
+          maxLength: 500
+    SuppressionEntry:
+      description: An active entry of the suppression list. Never any profile content.
+      type: object
+      additionalProperties: false
+      required: [id, kind, value, reason, requested_at, added_by, added_by_email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/SuppressionKind"
+        value:
+          description: The normalised domain, or the person's name. A person's name is personal data.
+          type: string
+        reason:
+          type: [string, "null"]
+        requested_at:
+          description: When the entry was added.
+          type: [string, "null"]
+          format: date-time
+        added_by:
+          type: [string, "null"]
+          format: uuid
+        added_by_email:
+          description: The email of the administrator who added the entry; null if unknown.
+          type: [string, "null"]
+    SuppressionEntryList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          description: Newest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/SuppressionEntry"
+    SuppressionEntryRemoval:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          description: Why the entry is removed. Surrounding spaces are removed; it must not be empty.
+          type: string
+          minLength: 1
+          maxLength: 500
+    SuppressionEvent:
+      description: One addition to, or removal from, the suppression list.
+      type: object
+      additionalProperties: false
+      required: [entry_id, action, kind, value, reason, at, by, by_email]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [added, removed]
+        kind:
+          $ref: "#/components/schemas/SuppressionKind"
+        value:
+          type: string
+        reason:
+          description: The reason of the addition, or of the removal.
+          type: [string, "null"]
+        at:
+          type: [string, "null"]
+          format: date-time
+        by:
+          type: [string, "null"]
+          format: uuid
+        by_email:
+          description: The email of the administrator; null if unknown.
+          type: [string, "null"]
+    SuppressionHistory:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          description: Newest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/SuppressionEvent"
+    SuppressionEntryStatus:
+      type: object
+      additionalProperties: false
+      required: [status, profiles_affected]
+      properties:
+        status:
+          description: >-
+            `pending` while the job is queued, running or waiting for a retry; `completed` once
+            every existing profile was checked; `failed` when the job failed after its bounded
+            retries.
+          type: string
+          enum: [pending, completed, failed]
+        profiles_affected:
+          description: The number of profiles changed, once `completed`; null otherwise.
+          type: [integer, "null"]
+          minimum: 0

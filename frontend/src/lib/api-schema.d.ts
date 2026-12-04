@@ -726,6 +726,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/suppression-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the active suppression entries
+         * @description Administrator only. The active entries (not removed), newest first. Only the entries are returned: never a supplier name, fact, quote or any other profile content. A `person_name` value is personal data.
+         */
+        get: operations["listSuppressionEntries"];
+        put?: never;
+        /**
+         * Add a domain or a person name to the suppression list
+         * @description Administrator only. Records `requested_at` (now) and `added_by` (the administrator). A `domain` value is stored in the form the crawler matches: lower case, without scheme, user, path, query, port, trailing dot or a leading `www.`, an internationalised name in its ASCII (IDNA) form; an entry covers the domain and its subdomains. A `person_name` value is stored as given, trimmed, with runs of spaces made one. An entry equal to an active entry of the same kind after normalisation (person names compared ignoring case, accents and spacing) answers 409, also when two administrators add it at the same moment. A removed value can be added again. Later runs do not crawl a listed domain and redact a listed name; applying the entry to existing profiles runs in the background (its progress: `GET /admin/suppression-entries/{id}/status`), so the answer does not wait for it. The value is never written to logs or telemetry.
+         */
+        post: operations["addSuppressionEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/suppression-entries/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The history of the suppression list
+         * @description Administrator only. Every addition and every removal, with who (the administrator's email), when and the reason, newest first. Removed entries stay in the history.
+         */
+        get: operations["listSuppressionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/suppression-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a suppression entry, stating a reason
+         * @description Administrator only. Records `removed_at`, `removed_by` and `removal_reason`. The removal applies to future runs only: existing profiles stay redacted, and nothing is restored. An unknown or already removed entry answers 404. Editing an entry is not offered: remove it and add a new one.
+         */
+        delete: operations["removeSuppressionEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/suppression-entries/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Progress of applying an entry to existing profiles
+         * @description Administrator only. The state of the background job that applies the entry to the existing profiles of every organisation and to the demo profiles. It carries only the state and, once completed, the number of profiles affected: never a supplier name, fact, quote or organisation. A removed entry keeps the state its job reached.
+         */
+        get: operations["getSuppressionEntryStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations/check": {
         parameters: {
             query?: never;
@@ -1618,6 +1702,71 @@ export interface components {
             token: string;
             /** @description At least the configured minimum length (`PASSWORD_MIN_LENGTH`). */
             password: string;
+        };
+        /** @enum {string} */
+        SuppressionKind: "domain" | "person_name";
+        SuppressionEntryCreate: {
+            kind: components["schemas"]["SuppressionKind"];
+            /** @description A domain (a URL is accepted: only its host is kept) or a person's name as written in sources. Surrounding spaces are removed; it must not be empty. */
+            value: string;
+            /** @description Why the entry is added, for example the reference of the rights request or objection. Surrounding spaces are removed; it must not be empty. */
+            reason: string;
+        };
+        /** @description An active entry of the suppression list. Never any profile content. */
+        SuppressionEntry: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["SuppressionKind"];
+            /** @description The normalised domain, or the person's name. A person's name is personal data. */
+            value: string;
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When the entry was added.
+             */
+            requested_at: string | null;
+            /** Format: uuid */
+            added_by: string | null;
+            /** @description The email of the administrator who added the entry; null if unknown. */
+            added_by_email: string | null;
+        };
+        SuppressionEntryList: {
+            /** @description Newest first. */
+            items: components["schemas"]["SuppressionEntry"][];
+        };
+        SuppressionEntryRemoval: {
+            /** @description Why the entry is removed. Surrounding spaces are removed; it must not be empty. */
+            reason: string;
+        };
+        /** @description One addition to, or removal from, the suppression list. */
+        SuppressionEvent: {
+            /** Format: uuid */
+            entry_id: string;
+            /** @enum {string} */
+            action: "added" | "removed";
+            kind: components["schemas"]["SuppressionKind"];
+            value: string;
+            /** @description The reason of the addition, or of the removal. */
+            reason: string | null;
+            /** Format: date-time */
+            at: string | null;
+            /** Format: uuid */
+            by: string | null;
+            /** @description The email of the administrator; null if unknown. */
+            by_email: string | null;
+        };
+        SuppressionHistory: {
+            /** @description Newest first. */
+            items: components["schemas"]["SuppressionEvent"][];
+        };
+        SuppressionEntryStatus: {
+            /**
+             * @description `pending` while the job is queued, running or waiting for a retry; `completed` once every existing profile was checked; `failed` when the job failed after its bounded retries.
+             * @enum {string}
+             */
+            status: "pending" | "completed" | "failed";
+            /** @description The number of profiles changed, once `completed`; null otherwise. */
+            profiles_affected: number | null;
         };
     };
     responses: {
@@ -2969,6 +3118,170 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listSuppressionEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionEntryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    addSuppressionEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuppressionEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description The entry was added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionEntry"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The same value is already an active entry of this kind. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "This value is already on the suppression list."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The kind is not `domain` or `person_name`; the value or the reason is empty or longer than its maximum (also a domain whose ASCII form is over 300 characters); or the value of a `domain` entry is not a valid domain name. Submitted values are never echoed back. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "The request is not valid.",
+                     *       "errors": [
+                     *         {
+                     *           "field": "value",
+                     *           "message": "Value is not a valid domain."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listSuppressionHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events of the suppression list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    removeSuppressionEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuppressionEntryRemoval"];
+            };
+        };
+        responses: {
+            /** @description The entry was removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSuppressionEntryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionEntryStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
