@@ -100,6 +100,12 @@ DEPLOYMENT_ENVIRONMENT = "DEPLOYMENT_ENVIRONMENT"
 # else, a true value stops startup (and deploy/deploy.sh refuses to deploy prod with it).
 FAULT_INJECTION_FAIL_RUNS = "FAULT_INJECTION_FAIL_RUNS"
 FAULT_INJECTION_ENVIRONMENTS = ("dev",)
+# Published documents (#41): the folder where the files of the document versions are stored,
+# unchanged and never overwritten, outside the database and outside any image (a mounted volume or
+# bucket on a deployed instance). Unset: nothing can be published (503), reading still works.
+DOCUMENT_STORAGE_DIR = "DOCUMENT_STORAGE_DIR"
+# The largest document file accepted for publication, in megabytes (a technical bound).
+DOCUMENT_MAX_MEGABYTES = "DOCUMENT_MAX_MEGABYTES"
 
 # Local defaults when the setting is empty, so that a self-hosted instance starts without them.
 # They are configuration, not product terms: every operator sets their own.
@@ -117,6 +123,9 @@ MAX_PROVIDER_RETRIES = 5
 DEFAULT_REVIEW_TEXT_MAX_CHARS = 2000
 DEFAULT_COMPARISON_MAX_PROFILES = 10
 MIN_COMPARISON_MAX_PROFILES = 2
+DEFAULT_DOCUMENT_MAX_MEGABYTES = 20
+MAX_DOCUMENT_MEGABYTES = 500
+BYTES_PER_MEGABYTE = 1024 * 1024
 MAX_SETTING_NUMBER = 100_000
 MAX_RUN_BUDGET_EUR = Decimal(100_000)
 
@@ -171,6 +180,9 @@ class Settings:
     deployment_environment: str | None = None
     # Off unless the instance is dev and the switch is on (see FAULT_INJECTION_FAIL_RUNS).
     fault_injection_fail_runs: bool = False
+    # None: no document can be published (see DOCUMENT_STORAGE_DIR).
+    document_storage_dir: str | None = None
+    document_max_bytes: int = DEFAULT_DOCUMENT_MAX_MEGABYTES * BYTES_PER_MEGABYTE
 
     @property
     def organisations_skip_activation(self) -> bool:
@@ -319,6 +331,27 @@ def _parse_fault_injection(raw: str, environment: str | None) -> bool:
     return True
 
 
+def _parse_document_storage(raw: str) -> str | None:
+    value = raw.strip()
+    if not value:
+        return None
+    if not Path(value).is_absolute():
+        raise ConfigurationError(f"{DOCUMENT_STORAGE_DIR} must be an absolute path")
+    return value
+
+
+def _parse_document_max_bytes(raw: str) -> int:
+    value = raw.strip()
+    if not value:
+        return DEFAULT_DOCUMENT_MAX_MEGABYTES * BYTES_PER_MEGABYTE
+    if not (value.isascii() and value.isdigit()) or not 1 <= int(value) <= MAX_DOCUMENT_MEGABYTES:
+        raise ConfigurationError(
+            f"{DOCUMENT_MAX_MEGABYTES} must be a whole number between 1 and "
+            f"{MAX_DOCUMENT_MEGABYTES}"
+        )
+    return int(value) * BYTES_PER_MEGABYTE
+
+
 def require_run_budget(settings: "Settings") -> Decimal:
     """The per-run budget in EUR; a missing one stops startup (owner decision, 27 Oct 2026: the
     budget always applies, on a self-hosted instance too)."""
@@ -432,4 +465,6 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         fault_injection_fail_runs=_parse_fault_injection(
             env.get(FAULT_INJECTION_FAIL_RUNS, ""), deployment_environment
         ),
+        document_storage_dir=_parse_document_storage(env.get(DOCUMENT_STORAGE_DIR, "")),
+        document_max_bytes=_parse_document_max_bytes(env.get(DOCUMENT_MAX_MEGABYTES, "")),
     )

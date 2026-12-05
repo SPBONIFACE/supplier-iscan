@@ -28,7 +28,7 @@ from sqlalchemy import select
 from app.auth.access import PUBLIC
 from app.auth.dependencies import require_administrator
 from app.auth.passwords import normalise_email
-from app.auth.routes import CurrentUser
+from app.auth.routes import CurrentUser, current_user
 from app.auth.sessions import set_session_cookie
 from app.db import DbSession, utc_now
 from app.errors import (
@@ -220,11 +220,4 @@ def accept_invitation(
     )
 
     set_session_cookie(response, accepted.session_token)
-    return CurrentUser.model_validate(
-        {
-            "id": user.id,
-            "email": user.email,
-            "role": user.role,
-            "organisation_id": user.organisation_id,
-        }
-    )
+    return current_user(db, user.id, user.email, user.role, user.organisation_id)
