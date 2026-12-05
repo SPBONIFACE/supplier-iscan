@@ -674,7 +674,7 @@ export interface paths {
         };
         /**
          * Download the exact file of a document version
-         * @description Public, no session. Exactly the bytes that were published (their SHA-256 equals the version's `content_hash`), with the media type given at publication, as an attachment. Any version can be downloaded, the current one and every earlier one.
+         * @description Public, no session. Exactly the bytes that were published (their SHA-256 equals the version's `content_hash`), with the media type given at publication, as an attachment. Any version can be downloaded, the current one and every earlier one. A stored file that is missing or does not match its `content_hash` is never served: the answer is 503, like an unavailable database.
          */
         get: operations["getDocumentFile"];
         put?: never;
@@ -760,7 +760,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a document version
-         * @description Administrator only. Stores the uploaded file unchanged, outside the database row, in the configured document storage (`DOCUMENT_STORAGE_DIR`), with its SHA-256 `content_hash` and `published_at`. A stored file is never overwritten, and there is no operation to edit or delete a version: a correction is a new version. An existing kind + language + version answers 409. An unknown kind or language, a missing field, or an empty file answers 422; a file larger than the configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When no document storage is configured, or it cannot be written, nothing is published and the answer is 503. Publishing a new `account_rules` version flagged `material` asks every member to accept it again.
+         * @description Administrator only. Stores the uploaded file unchanged in the database, apart from the version row and in the same transaction, with its SHA-256 `content_hash` and `published_at`. A stored file is never overwritten, and there is no operation to edit or delete a version: a correction is a new version. An existing kind + language + version answers 409. An unknown kind or language, a missing field, an empty file, a repeated field, more than 10 parts, or part headers above 8 KiB answer 422; a file larger than the configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When the database is unavailable, nothing is published and the answer is 503. Publishing a new `account_rules` version flagged `material` asks every member to accept it again.
          */
         post: operations["publishDocumentVersion"];
         delete?: never;
@@ -3446,7 +3446,7 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationFailed"];
-            /** @description The database is unavailable, or the document storage is not configured or cannot be written. Plain message, no technical details. */
+            /** @description The database is unavailable; nothing is published. Plain message, no technical details. */
             503: {
                 headers: {
                     [name: string]: unknown;
