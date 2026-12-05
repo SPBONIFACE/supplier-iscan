@@ -1,8 +1,11 @@
 """Published documents and their acceptances (spec F7, Data model & ownership; #41).
 
-A `DocumentVersion` row describes one immutable file; the file itself lives outside the database,
-in the configured document storage (`app.documents.storage`), under `storage_key`. Rows are never
-updated or deleted by the application, and an `Acceptance` is create-only (spec, Security model).
+A `DocumentVersion` row describes one immutable file; the file's bytes are in their own table,
+`DocumentContent`, written in the same transaction (owner decision, 5 Dec 2026: the documents are
+kept in PostgreSQL, not in a folder). The version row never carries the bytes, so that listing the
+versions never loads a file. Rows are never updated or deleted by the application; the database
+refuses any change or deletion of a stored content (trigger, migration a4c8e2f61b93). An
+`Acceptance` is create-only (spec, Security model).
 """
 
 import uuid
@@ -17,6 +20,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -69,11 +73,21 @@ class DocumentVersion(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     file_name: Mapped[str] = mapped_column(String(255))
     media_type: Mapped[str] = mapped_column(String(255))
-    # Where the file is in the document storage: never a path given by a client.
-    storage_key: Mapped[str] = mapped_column(String(64), unique=True)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class DocumentContent(Base):
+    """The exact bytes of one document version, stored once and never changed."""
+
+    __tablename__ = "document_contents"
+    __table_args__ = (CheckConstraint("octet_length(content) > 0", name="content_not_empty"),)
+
+    document_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("document_versions.id"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Acceptance(OrganisationOwned, Base):

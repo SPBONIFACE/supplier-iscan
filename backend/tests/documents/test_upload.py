@@ -1,16 +1,21 @@
-"""The standard-library multipart reader and the document storage (#41), without a database."""
+"""The standard-library multipart reader and the content hash (#41), without a database."""
 
 import asyncio
+import hashlib
 import os
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 import httpx2
 import pytest
 
-from app.documents.storage import DocumentStorage, StorageUnavailable, content_hash
+from app.documents.service import content_hash
 from app.documents.upload import (
+    MAX_PART_HEADER_BYTES,
+    MAX_PARTS,
+    PART_HEADERS_TOO_LARGE,
+    TOO_MANY_PARTS,
     BodyTooLarge,
+    FormLimitExceeded,
     MalformedForm,
     boundary_of,
     parse_form,
@@ -100,27 +105,58 @@ def test_reading_stops_above_the_limit() -> None:
         asyncio.run(read_body(chunks(), 999))
 
 
-def test_storage_round_trip_and_hash_check(tmp_path: Path) -> None:
-    storage = DocumentStorage(str(tmp_path / "nested" / "documents"))
-    key = "a" * 32
-    storage.create(key, b"[Placeholder]")
-
-    assert storage.read(key, content_hash(b"[Placeholder]")) == b"[Placeholder]"
-    with pytest.raises(StorageUnavailable):
-        storage.read(key, content_hash(b"something else"))
+def raw_form(parts: list[bytes], boundary: str = "b") -> bytes:
+    body = b"".join(b"--" + boundary.encode() + b"\r\n" + part + b"\r\n" for part in parts)
+    return body + b"--" + boundary.encode() + b"--\r\n"
 
 
-@pytest.mark.parametrize("key", ["../etc/passwd", "A" * 32, "a" * 31, ""])
-def test_storage_refuses_a_key_it_did_not_generate(tmp_path: Path, key: str) -> None:
-    with pytest.raises(StorageUnavailable):
-        DocumentStorage(str(tmp_path)).create(key, b"x")
+def named(name: str) -> bytes:
+    return f'Content-Disposition: form-data; name="{name}"\r\n\r\nx'.encode()
 
 
-def test_unconfigured_storage_refuses_everything() -> None:
-    storage = DocumentStorage(None)
+def test_up_to_the_maximum_number_of_parts_is_read() -> None:
+    form = parse_form(raw_form([named(f"f{index}") for index in range(MAX_PARTS)]), "b")
 
-    assert not storage.configured
-    with pytest.raises(StorageUnavailable):
-        storage.create("a" * 32, b"x")
-    with pytest.raises(StorageUnavailable):
-        storage.read("a" * 32, content_hash(b"x"))
+    assert len(form.names) == MAX_PARTS
+
+
+def test_more_parts_than_the_maximum_are_refused_before_parsing() -> None:
+    # Hundreds of thousands of tiny parts (QA, #41) are refused by counting, not by parsing.
+    body = raw_form([named("f")] * 300_000)
+
+    with pytest.raises(FormLimitExceeded, match=TOO_MANY_PARTS):
+        parse_form(body, "b")
+    with pytest.raises(FormLimitExceeded):
+        parse_form(raw_form([named("f")] * (MAX_PARTS + 1)), "b")
+
+
+def test_part_headers_up_to_the_maximum_are_read_and_larger_ones_refused() -> None:
+    prefix = 'Content-Disposition: form-data; name="kind"; p='
+    fitting = prefix + "v" * (MAX_PART_HEADER_BYTES - len(prefix))
+    form = parse_form(raw_form([fitting.encode() + b"\r\n\r\nterms"]), "b")
+    assert form.fields == {"kind": "terms"}
+
+    # Millions of parameters (QA, #41): refused without parsing the header.
+    oversized = prefix + "v; q=w" * 4_000_000
+    with pytest.raises(FormLimitExceeded, match=PART_HEADERS_TOO_LARGE):
+        parse_form(raw_form([oversized.encode() + b"\r\n\r\nterms"]), "b")
+
+
+def test_a_repeated_part_name_is_kept_in_the_names() -> None:
+    form = parse_form(raw_form([named("kind"), named("kind")]), "b")
+
+    assert form.names == ["kind", "kind"]
+
+
+@pytest.mark.parametrize("raw_name", ["..", ".", "a/..", "a\\.", " . "])
+def test_a_folder_name_is_never_kept_as_the_file_name(raw_name: str) -> None:
+    part = (
+        f'Content-Disposition: form-data; name="file"; filename="{raw_name}"\r\n'
+        "Content-Type: text/plain\r\n\r\nx"
+    ).encode()
+
+    assert parse_form(raw_form([part]), "b").files["file"].file_name == "document"
+
+
+def test_the_content_hash_is_the_sha256_of_the_bytes() -> None:
+    assert content_hash(b"[Placeholder]") == hashlib.sha256(b"[Placeholder]").hexdigest()

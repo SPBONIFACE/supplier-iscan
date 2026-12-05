@@ -73,8 +73,8 @@ def test_publishing_responses_match_the_contract(
     check(send_with_session(client, "POST", path, None, json={}), path, "post", 401)
     small = make_client(settings=replace(settings, document_max_bytes=4), engine=engine)
     check(publish(small, engine, content=b"[Placeholder]"), path, "post", 413)
-    unconfigured = make_client(settings=replace(settings, document_storage_dir=None), engine=engine)
-    check(publish(unconfigured, engine), path, "post", 503)
+    unreachable = make_client(database_url=UNREACHABLE_DATABASE_URL)
+    check(publish(unreachable, engine, token="x" * 43), path, "post", 503)
 
 
 def test_reading_responses_match_the_contract(client: TestClient, engine: Engine) -> None:

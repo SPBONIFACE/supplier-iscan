@@ -3,6 +3,10 @@
 The application has no multipart package (no new dependency, #41): the body is read up to a size
 limit, split on its boundary, and each part's headers are parsed with `email`. A file part's bytes
 are kept exactly as sent.
+
+Parsing is blocking work: callers run `parse_form` off the event loop. The number of parts and the
+size of each part's headers are capped, so that a crafted body (thousands of tiny parts, a header
+with millions of parameters) is refused before the costly header parsing.
 """
 
 import re
@@ -15,6 +19,11 @@ from email.utils import collapse_rfc2231_value
 # Room for the form fields and part headers on top of the largest accepted file.
 FORM_OVERHEAD_BYTES = 64 * 1024
 MAX_FILE_NAME_LENGTH = 255
+# A form has five fields; the caps leave room for a client that adds a few, nothing more.
+MAX_PARTS = 10
+MAX_PART_HEADER_BYTES = 8 * 1024
+TOO_MANY_PARTS = "The form has too many parts."
+PART_HEADERS_TOO_LARGE = "A part of the form has headers that are too large."
 _MEDIA_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$")
 _BOUNDARY = re.compile(r"^[0-9A-Za-z'()+_,\-./:=? ]{1,70}$")
 DEFAULT_MEDIA_TYPE = "application/octet-stream"
@@ -22,6 +31,11 @@ DEFAULT_MEDIA_TYPE = "application/octet-stream"
 
 class MalformedForm(Exception):
     """The body is not a readable multipart/form-data body."""
+
+
+class FormLimitExceeded(MalformedForm):
+    """The body has too many parts, or a part's headers are too large. The message is one of the
+    constants above, safe to show (it never contains client input)."""
 
 
 class BodyTooLarge(Exception):
@@ -67,7 +81,9 @@ def _safe_file_name(raw: str | None) -> str:
     """The base name only (no folder), without control characters, at most 255 characters."""
     name = (raw or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(character for character in name if character.isprintable()).strip()
-    return name[:MAX_FILE_NAME_LENGTH] or "document"
+    name = name[:MAX_FILE_NAME_LENGTH]
+    # `.` and `..` name a folder, not a file.
+    return name if name not in ("", ".", "..") else "document"
 
 
 def _media_type(headers: Message) -> str:
@@ -93,8 +109,11 @@ def _split_part(section: bytes) -> tuple[Message, bytes]:
     if part.startswith(b"\r\n"):
         raw_headers, content = b"", part[2:]
     else:
-        header_end = part.find(b"\r\n\r\n")
+        # Only the first bytes are searched: headers longer than the cap are refused unparsed.
+        header_end = part.find(b"\r\n\r\n", 0, MAX_PART_HEADER_BYTES + 4)
         if header_end < 0:
+            if len(part) > MAX_PART_HEADER_BYTES:
+                raise FormLimitExceeded(PART_HEADERS_TOO_LARGE)
             raise MalformedForm("part headers not terminated")
         raw_headers, content = part[:header_end], part[header_end + 4 :]
     # Browsers send non-ASCII file names as raw UTF-8.
@@ -104,7 +123,11 @@ def _split_part(section: bytes) -> tuple[Message, bytes]:
 
 def parse_form(body: bytes, boundary: str) -> Form:
     delimiter = b"\r\n--" + boundary.encode("ascii")
-    sections = (b"\r\n" + body).split(delimiter)
+    framed = b"\r\n" + body
+    # One delimiter opens each part and one closes the body; counted before any part is parsed.
+    if framed.count(delimiter) > MAX_PARTS + 1:
+        raise FormLimitExceeded(TOO_MANY_PARTS)
+    sections = framed.split(delimiter)
     if len(sections) < 2:
         raise MalformedForm("no boundary")
     form = Form()

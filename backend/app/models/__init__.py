@@ -7,7 +7,7 @@ from app.models.assessment import AssessmentItem
 from app.models.buyer import BuyerInput
 from app.models.crawl import CrawlPermission, SuppressionEntry
 from app.models.demo import DemoProfile
-from app.models.documents import Acceptance, DocumentVersion
+from app.models.documents import Acceptance, DocumentContent, DocumentVersion
 from app.models.facts import Fact
 from app.models.failures import RunFailure
 from app.models.identity import IdentitySession
@@ -25,6 +25,7 @@ __all__ = [
     "BuyerInput",
     "CrawlPermission",
     "DemoProfile",
+    "DocumentContent",
     "DocumentVersion",
     "Fact",
     "IdentitySession",

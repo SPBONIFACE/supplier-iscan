@@ -100,11 +100,8 @@ DEPLOYMENT_ENVIRONMENT = "DEPLOYMENT_ENVIRONMENT"
 # else, a true value stops startup (and deploy/deploy.sh refuses to deploy prod with it).
 FAULT_INJECTION_FAIL_RUNS = "FAULT_INJECTION_FAIL_RUNS"
 FAULT_INJECTION_ENVIRONMENTS = ("dev",)
-# Published documents (#41): the folder where the files of the document versions are stored,
-# unchanged and never overwritten, outside the database and outside any image (a mounted volume or
-# bucket on a deployed instance). Unset: nothing can be published (503), reading still works.
-DOCUMENT_STORAGE_DIR = "DOCUMENT_STORAGE_DIR"
-# The largest document file accepted for publication, in megabytes (a technical bound).
+# Published documents (#41): the largest document file accepted for publication, in megabytes (a
+# technical bound). The files are stored in the database (owner decision, 5 Dec 2026).
 DOCUMENT_MAX_MEGABYTES = "DOCUMENT_MAX_MEGABYTES"
 
 # Local defaults when the setting is empty, so that a self-hosted instance starts without them.
@@ -180,8 +177,6 @@ class Settings:
     deployment_environment: str | None = None
     # Off unless the instance is dev and the switch is on (see FAULT_INJECTION_FAIL_RUNS).
     fault_injection_fail_runs: bool = False
-    # None: no document can be published (see DOCUMENT_STORAGE_DIR).
-    document_storage_dir: str | None = None
     document_max_bytes: int = DEFAULT_DOCUMENT_MAX_MEGABYTES * BYTES_PER_MEGABYTE
 
     @property
@@ -331,15 +326,6 @@ def _parse_fault_injection(raw: str, environment: str | None) -> bool:
     return True
 
 
-def _parse_document_storage(raw: str) -> str | None:
-    value = raw.strip()
-    if not value:
-        return None
-    if not Path(value).is_absolute():
-        raise ConfigurationError(f"{DOCUMENT_STORAGE_DIR} must be an absolute path")
-    return value
-
-
 def _parse_document_max_bytes(raw: str) -> int:
     value = raw.strip()
     if not value:
@@ -465,6 +451,5 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         fault_injection_fail_runs=_parse_fault_injection(
             env.get(FAULT_INJECTION_FAIL_RUNS, ""), deployment_environment
         ),
-        document_storage_dir=_parse_document_storage(env.get(DOCUMENT_STORAGE_DIR, "")),
         document_max_bytes=_parse_document_max_bytes(env.get(DOCUMENT_MAX_MEGABYTES, "")),
     )

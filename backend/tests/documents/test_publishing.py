@@ -1,24 +1,27 @@
 """Publishing a document version (#41, criterion "Publishing")."""
 
+import asyncio
 import hashlib
 import threading
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
-from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, event, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import utc_now
-from app.documents.storage import DocumentStorage, StorageUnavailable
-from app.models import DocumentVersion
+from app.documents.upload import parse_form
+from app.models import DocumentContent, DocumentVersion
 from tests.admin_support import assert_requires_administrator
 from tests.auth_support import send_with_session
-from tests.documents.support import PUBLISH, admin_token, placeholder, publish
+from tests.documents.support import PUBLISH, admin_token, placeholder, publish, published_id
 from tests.support import BASE_URL, make_client
 from tests.test_route_access import routes_of
 
@@ -28,12 +31,15 @@ def version_count(engine: Engine) -> int:
         return db.scalar(select(func.count()).select_from(DocumentVersion)) or 0
 
 
-def stored_files(storage_dir: Path) -> list[Path]:
-    return sorted(storage_dir.iterdir()) if storage_dir.exists() else []
+def stored_contents(engine: Engine) -> dict[str, bytes]:
+    """Every stored content, by version id."""
+    with Session(engine) as db:
+        rows = db.execute(select(DocumentContent.document_version_id, DocumentContent.content))
+        return {str(version_id): bytes(content) for version_id, content in rows}
 
 
 def test_an_administrator_publishes_a_version_stored_unchanged_with_its_hash(
-    client: TestClient, engine: Engine, storage_dir: Path
+    client: TestClient, engine: Engine
 ) -> None:
     content = placeholder("account_rules", "en")
     before = utc_now()
@@ -57,13 +63,12 @@ def test_an_administrator_publishes_a_version_stored_unchanged_with_its_hash(
     assert body["media_type"] == "text/plain"
     published_at = datetime.fromisoformat(body["published_at"])
     assert before - timedelta(seconds=5) <= published_at <= utc_now()
-    # Outside the database row: one file in the configured folder, the exact bytes.
-    (stored,) = stored_files(storage_dir)
-    assert stored.read_bytes() == content
+    # Outside the version row: one stored content in its own table, the exact bytes.
+    assert stored_contents(engine) == {body["id"]: content}
     with Session(engine) as db:
         row = db.scalar(select(DocumentVersion))
-        assert row is not None and row.storage_key == stored.name
-        assert not hasattr(row, "content")  # the row holds no file content
+        assert row is not None
+        assert not hasattr(row, "content")  # the version row holds no file content
 
 
 @pytest.mark.parametrize(
@@ -76,22 +81,32 @@ def test_every_kind_and_language_can_be_published(
     assert publish(client, engine, kind=kind, language=language).status_code == 201
 
 
-def test_a_stored_file_is_never_overwritten(storage_dir: Path) -> None:
-    storage = DocumentStorage(str(storage_dir))
-    key = "0" * 32
-    storage.create(key, b"first")
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE document_contents SET content = '\\x00'::bytea",
+        "DELETE FROM document_contents",
+        "INSERT INTO document_contents (document_version_id, content) "
+        "SELECT document_version_id, '\\x00'::bytea FROM document_contents",
+    ],
+)
+def test_a_stored_file_is_never_overwritten_or_deleted(
+    client: TestClient, engine: Engine, statement: str
+) -> None:
+    content = placeholder("terms", "en")
+    version_id = published_id(publish(client, engine, kind="terms", content=content))
 
-    with pytest.raises(StorageUnavailable):
-        storage.create(key, b"second")
+    # Not even by a statement on the database: the table refuses it (trigger, primary key).
+    with pytest.raises(DBAPIError), engine.begin() as connection:
+        connection.execute(text(statement))
 
-    assert (storage_dir / key).read_bytes() == b"first"
-    assert not (storage_dir / key).stat().st_mode & 0o222  # created read-only
+    assert stored_contents(engine) == {version_id: content}
 
 
 def test_publishing_an_existing_kind_language_and_version_answers_409(
-    client: TestClient, engine: Engine, storage_dir: Path
+    client: TestClient, engine: Engine
 ) -> None:
-    assert publish(client, engine, version="2026-1").status_code == 201
+    first = published_id(publish(client, engine, version="2026-1"))
 
     again = publish(client, engine, version="2026-1", content=b"[Placeholder: other file]")
 
@@ -100,7 +115,8 @@ def test_publishing_an_existing_kind_language_and_version_answers_409(
         "detail": "This version of this document is already published in this language."
     }
     assert version_count(engine) == 1
-    assert len(stored_files(storage_dir)) == 1  # nothing written for the refused one
+    # Nothing written for the refused one, the stored one unchanged.
+    assert stored_contents(engine) == {first: placeholder("account_rules", "en")}
     # The same label in another language or for another kind is another version.
     assert publish(client, engine, version="2026-1", language="fr").status_code == 201
     assert publish(client, engine, version="2026-1", kind="terms").status_code == 201
@@ -118,14 +134,14 @@ def test_publishing_an_existing_kind_language_and_version_answers_409(
     ],
 )
 def test_an_unknown_kind_or_language_or_an_empty_file_answers_422(
-    client: TestClient, engine: Engine, storage_dir: Path, override: dict[str, object], field: str
+    client: TestClient, engine: Engine, override: dict[str, object], field: str
 ) -> None:
     response = publish(client, engine, **override)  # type: ignore[arg-type]
 
     assert response.status_code == 422, response.text
     assert response.json()["errors"][0]["field"] == field
     assert version_count(engine) == 0
-    assert stored_files(storage_dir) == []
+    assert stored_contents(engine) == {}
 
 
 FIELDS = {"kind": "terms", "language": "en", "version": "1", "material": "false"}
@@ -162,6 +178,97 @@ def test_a_missing_or_unknown_field_answers_422(
     assert version_count(engine) == 0
 
 
+FIELD_PARTS: list[tuple[str, Any]] = [
+    (name, (None, value.encode())) for name, value in FIELDS.items()
+]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # Two kinds: never "the first one wins".
+        [("kind", (None, b"account_rules")), ("file", FILE)],
+        # Two files.
+        [("file", FILE), ("file", FILE)],
+    ],
+)
+def test_a_repeated_field_answers_422(
+    client: TestClient, engine: Engine, extra: list[tuple[str, Any]]
+) -> None:
+    parts = FIELD_PARTS + extra
+
+    response = send_with_session(client, "POST", PUBLISH, admin_token(engine), files=parts)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "body", "message": "A field of the form is sent more than once."}
+    ]
+    assert version_count(engine) == 0
+
+
+def form_body(parts: list[bytes], boundary: str = "b0undary") -> tuple[bytes, dict[str, str]]:
+    """A raw multipart body made of `parts` (each its headers, a blank line and its content)."""
+    body = b"".join(b"--" + boundary.encode() + b"\r\n" + part + b"\r\n" for part in parts)
+    body += b"--" + boundary.encode() + b"--\r\n"
+    return body, {"content-type": f"multipart/form-data; boundary={boundary}"}
+
+
+def field_part(name: str, value: str) -> bytes:
+    return f'Content-Disposition: form-data; name="{name}"\r\n\r\n{value}'.encode()
+
+
+def test_a_form_with_too_many_parts_answers_422(client: TestClient, engine: Engine) -> None:
+    parts = [field_part(name, value) for name, value in FIELDS.items()]
+    parts += [field_part("padding", "x")] * 20
+    body, headers = form_body(parts)
+
+    response = send_with_session(
+        client, "POST", PUBLISH, admin_token(engine), content=body, headers=headers
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "body", "message": "The form has too many parts."}
+    ]
+    assert version_count(engine) == 0
+
+
+def test_a_part_with_oversized_headers_answers_422(client: TestClient, engine: Engine) -> None:
+    parameters = "".join(f"; p{index}=v" for index in range(5000))
+    oversized = f'Content-Disposition: form-data; name="kind"{parameters}\r\n\r\nterms'.encode()
+    body, headers = form_body([oversized])
+
+    response = send_with_session(
+        client, "POST", PUBLISH, admin_token(engine), content=body, headers=headers
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": "body", "message": "A part of the form has headers that are too large."}
+    ]
+
+
+def test_the_form_is_parsed_off_the_event_loop(
+    client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.documents import routes
+
+    loops_seen: list[bool] = []
+
+    def recording_parse(body: bytes, boundary: str) -> Any:
+        try:
+            asyncio.get_running_loop()
+            loops_seen.append(True)
+        except RuntimeError:
+            loops_seen.append(False)  # a worker thread: the event loop keeps serving
+        return parse_form(body, boundary)
+
+    monkeypatch.setattr(routes, "parse_form", recording_parse)
+
+    assert publish(client, engine).status_code == 201
+    assert loops_seen == [False]
+
+
 def test_a_body_that_is_not_multipart_answers_422(client: TestClient, engine: Engine) -> None:
     response = send_with_session(
         client, "POST", PUBLISH, admin_token(engine), json={"kind": "terms"}
@@ -187,7 +294,7 @@ def test_publishing_is_for_administrators_only(client: TestClient, engine: Engin
 
 
 def test_a_file_above_the_configured_maximum_answers_413(
-    engine: Engine, settings: Settings, storage_dir: Path
+    engine: Engine, settings: Settings
 ) -> None:
     small = make_client(settings=replace(settings, document_max_bytes=16), engine=engine)
 
@@ -195,17 +302,39 @@ def test_a_file_above_the_configured_maximum_answers_413(
 
     assert response.status_code == 413
     assert response.json() == {"detail": "The file is too large."}
-    assert version_count(engine) == 0 and stored_files(storage_dir) == []
+    assert version_count(engine) == 0 and stored_contents(engine) == {}
 
 
-def test_without_a_storage_folder_nothing_is_published(engine: Engine, settings: Settings) -> None:
-    unconfigured = make_client(settings=replace(settings, document_storage_dir=None), engine=engine)
+@pytest.fixture
+def failing_content_insert(engine: Engine) -> Iterator[None]:
+    """Every INSERT into document_contents fails, after the version row is written."""
 
-    response = publish(unconfigured, engine)
+    def refuse(
+        conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool
+    ) -> None:
+        if statement.lstrip().upper().startswith("INSERT INTO DOCUMENT_CONTENTS"):
+            raise RuntimeError("simulated failure while saving a document")
 
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Document storage is not available on this instance."}
-    assert version_count(engine) == 0
+    event.listen(engine, "before_cursor_execute", refuse)
+    yield
+    event.remove(engine, "before_cursor_execute", refuse)
+
+
+def test_a_failed_save_keeps_the_stored_documents_and_saves_nothing(
+    client: TestClient, engine: Engine, request: pytest.FixtureRequest
+) -> None:
+    content = placeholder("account_rules", "en")
+    first = published_id(publish(client, engine, version="1", content=content))
+    request.getfixturevalue("failing_content_insert")
+    failing = TestClient(client.app, base_url=BASE_URL, raise_server_exceptions=False)
+
+    response = publish(failing, engine, version="2", content=b"[Placeholder: version 2]")
+
+    assert response.status_code == 500
+    assert version_count(engine) == 1  # no version without its file
+    assert stored_contents(engine) == {first: content}
+    download = failing.get(f"/documents/{first}/file")
+    assert download.status_code == 200 and download.content == content
 
 
 def publish_together(client: TestClient, engine: Engine, version: str) -> list[int]:
@@ -227,7 +356,7 @@ def publish_together(client: TestClient, engine: Engine, version: str) -> list[i
 
 
 def test_two_publications_of_one_version_at_the_same_moment_keep_one(
-    client: TestClient, engine: Engine, storage_dir: Path
+    client: TestClient, engine: Engine
 ) -> None:
     for round_number in range(3):
         statuses = publish_together(client, engine, version=f"race-{round_number}")
@@ -235,9 +364,9 @@ def test_two_publications_of_one_version_at_the_same_moment_keep_one(
         assert sorted(statuses) == [201, 409]
     assert version_count(engine) == 3
     with Session(engine) as db:
-        keys = set(db.scalars(select(DocumentVersion.storage_key)))
-    # The refused publication left no file behind.
-    assert {path.name for path in stored_files(storage_dir)} == keys
+        version_ids = {str(version_id) for version_id in db.scalars(select(DocumentVersion.id))}
+    # The refused publication left no content behind; each version has its own.
+    assert set(stored_contents(engine)) == version_ids
 
 
 def test_there_is_no_route_to_edit_or_delete_a_version(client: TestClient, engine: Engine) -> None:

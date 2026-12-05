@@ -2,7 +2,6 @@
 delay, minimum password length)."""
 
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 
@@ -127,17 +126,14 @@ def test_the_comparison_maximum_is_a_setting_with_a_local_default() -> None:
             load_settings({"COMPARISON_MAX_PROFILES": value})
 
 
-def test_the_document_storage_and_maximum_size_are_settings(tmp_path: Path) -> None:
+def test_the_document_maximum_size_is_a_setting() -> None:
     default = load_settings({})
-    custom = load_settings({"DOCUMENT_STORAGE_DIR": f" {tmp_path} ", "DOCUMENT_MAX_MEGABYTES": "5"})
+    custom = load_settings({"DOCUMENT_MAX_MEGABYTES": "5"})
 
-    # Unset: nothing can be published; no folder is chosen for the operator (#41).
-    assert default.document_storage_dir is None
+    # The documents are stored in the database: no storage folder to configure (#41).
+    assert not hasattr(default, "document_storage_dir")
     assert default.document_max_bytes == 20 * 1024 * 1024
-    assert custom.document_storage_dir == str(tmp_path)
     assert custom.document_max_bytes == 5 * 1024 * 1024
-    with pytest.raises(ConfigurationError, match="DOCUMENT_STORAGE_DIR must be an absolute path"):
-        load_settings({"DOCUMENT_STORAGE_DIR": "relative/documents"})
     for value in ("0", "501", "big", "1.5"):
         with pytest.raises(ConfigurationError, match="DOCUMENT_MAX_MEGABYTES"):
             load_settings({"DOCUMENT_MAX_MEGABYTES": value})

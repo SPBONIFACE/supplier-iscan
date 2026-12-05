@@ -2,11 +2,10 @@
 
 import hashlib
 import os
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from tests.documents.support import placeholder, publish, published_id
 
@@ -89,6 +88,17 @@ def test_a_file_name_outside_ascii_is_kept_for_the_download(
     )
 
 
+@pytest.mark.parametrize("raw_name", ["..", ".", "folder/..", " .. "])
+def test_a_folder_name_is_never_the_download_name(
+    client: TestClient, engine: Engine, raw_name: str
+) -> None:
+    published = publish(client, engine, file_name=raw_name).json()
+
+    assert published["file_name"] == "document"
+    disposition = client.get(f"/documents/{published['id']}/file").headers["content-disposition"]
+    assert disposition.startswith('attachment; filename="document"')
+
+
 @pytest.mark.parametrize("raw_id", ["00000000-0000-4000-8000-000000000000", "not-a-uuid"])
 def test_an_unknown_file_answers_404(client: TestClient, raw_id: str) -> None:
     response = client.get(f"/documents/{raw_id}/file")
@@ -97,18 +107,38 @@ def test_an_unknown_file_answers_404(client: TestClient, raw_id: str) -> None:
     assert response.json() == {"detail": "Not found."}
 
 
-def test_a_stored_file_that_changed_is_never_served(
-    client: TestClient, engine: Engine, storage_dir: Path
-) -> None:
+def test_a_stored_file_that_changed_is_never_served(client: TestClient, engine: Engine) -> None:
     published = publish(client, engine).json()
-    (stored,) = storage_dir.iterdir()
-    stored.chmod(0o644)
-    stored.write_bytes(b"[Placeholder: altered]")
+    # Damage outside the application: the immutability trigger has to be switched off for it.
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE document_contents DISABLE TRIGGER USER"))
+        connection.execute(
+            text("UPDATE document_contents SET content = :altered"),
+            {"altered": b"[Placeholder: altered]"},
+        )
+        connection.execute(text("ALTER TABLE document_contents ENABLE TRIGGER USER"))
 
     response = client.get(f"/documents/{published['id']}/file")
 
     assert response.status_code == 503
     assert b"altered" not in response.content
+
+
+def test_a_version_without_its_stored_file_is_never_served(
+    client: TestClient, engine: Engine
+) -> None:
+    published = publish(client, engine).json()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE document_contents DISABLE TRIGGER USER"))
+        connection.execute(text("DELETE FROM document_contents"))
+        connection.execute(text("ALTER TABLE document_contents ENABLE TRIGGER USER"))
+
+    response = client.get(f"/documents/{published['id']}/file")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The service is temporarily unavailable. Please try again in a few minutes."
+    }
 
 
 def test_the_current_version_in_a_language(client: TestClient, engine: Engine) -> None:
