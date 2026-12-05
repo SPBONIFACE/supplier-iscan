@@ -7,9 +7,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
+from app.acceptances.rules import account_rules_acceptance_required
 from app.auth.access import OWN_ACCOUNT, PUBLIC
-from app.auth.dependencies import CurrentPrincipal
+from app.auth.dependencies import SessionPrincipal
 from app.auth.passwords import (
     hash_password,
     needs_rehash,
@@ -47,13 +49,23 @@ class CurrentUser(BaseModel):
     email: str
     role: Literal["admin", "member"]
     organisation_id: uuid.UUID
+    account_rules_acceptance_required: bool
 
 
-def _current_user(
-    user_id: uuid.UUID, email: str, role: str, organisation_id: uuid.UUID
+def current_user(
+    db: Session, user_id: uuid.UUID, email: str, role: str, organisation_id: uuid.UUID
 ) -> CurrentUser:
+    """The signed-in user, with whether they must accept the account-use rules first (#41)."""
     return CurrentUser.model_validate(
-        {"id": user_id, "email": email, "role": role, "organisation_id": organisation_id}
+        {
+            "id": user_id,
+            "email": email,
+            "role": role,
+            "organisation_id": organisation_id,
+            "account_rules_acceptance_required": account_rules_acceptance_required(
+                db, user_id, role
+            ),
+        }
     )
 
 
@@ -90,7 +102,7 @@ def login(body: LoginRequest, response: Response, db: DbSession) -> CurrentUser:
     logger.info("Login succeeded for user %s", user.id)
 
     set_session_cookie(response, token)
-    return _current_user(user.id, user.email, user.role, user.organisation_id)
+    return current_user(db, user.id, user.email, user.role, user.organisation_id)
 
 
 @router.post(
@@ -99,7 +111,7 @@ def login(body: LoginRequest, response: Response, db: DbSession) -> CurrentUser:
     response_class=Response,
     dependencies=[OWN_ACCOUNT],
 )
-def logout(principal: CurrentPrincipal, db: DbSession) -> Response:
+def logout(principal: SessionPrincipal, db: DbSession) -> Response:
     db.execute(
         update(UserSession)
         .where(UserSession.id == principal.session_id)
@@ -112,7 +124,8 @@ def logout(principal: CurrentPrincipal, db: DbSession) -> Response:
 
 
 @router.get("/me", response_model=CurrentUser, dependencies=[OWN_ACCOUNT])
-def get_current_user(principal: CurrentPrincipal) -> CurrentUser:
-    return _current_user(
-        principal.user_id, principal.email, principal.role, principal.organisation_id
+def get_current_user(principal: SessionPrincipal, db: DbSession) -> CurrentUser:
+    # Session only: a member who must accept the account-use rules reads this to find out (#41).
+    return current_user(
+        db, principal.user_id, principal.email, principal.role, principal.organisation_id
     )

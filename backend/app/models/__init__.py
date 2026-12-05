@@ -7,6 +7,7 @@ from app.models.assessment import AssessmentItem
 from app.models.buyer import BuyerInput
 from app.models.crawl import CrawlPermission, SuppressionEntry
 from app.models.demo import DemoProfile
+from app.models.documents import Acceptance, DocumentContent, DocumentVersion
 from app.models.facts import Fact
 from app.models.failures import RunFailure
 from app.models.identity import IdentitySession
@@ -19,10 +20,13 @@ from app.models.sources import Source
 from app.models.usage import UsageEvent
 
 __all__ = [
+    "Acceptance",
     "AssessmentItem",
     "BuyerInput",
     "CrawlPermission",
     "DemoProfile",
+    "DocumentContent",
+    "DocumentVersion",
     "Fact",
     "IdentitySession",
     "Invitation",

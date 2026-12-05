@@ -71,7 +71,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return the signed-in user */
+        /**
+         * Return the signed-in user
+         * @description Never refused for account-use rules: it says, in `account_rules_acceptance_required`, whether the signed-in member must accept the current account-use rules before using the workspace.
+         */
         get: operations["getCurrentUser"];
         put?: never;
         post?: never;
@@ -642,6 +645,150 @@ export interface paths {
         patch: operations["reviewAssessmentStatement"];
         trace?: never;
     };
+    "/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every published document version
+         * @description Public, no session. Every published version of every kind and language, grouped by kind and language, newest first within each group. `current` marks the newest version of its kind and language. Earlier versions stay listed and downloadable.
+         */
+        get: operations["listDocumentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the exact file of a document version
+         * @description Public, no session. Exactly the bytes that were published (their SHA-256 equals the version's `content_hash`), with the media type given at publication, as an attachment. Any version can be downloaded, the current one and every earlier one. A stored file that is missing or does not match its `content_hash` is never served: the answer is 503, like an unavailable database.
+         */
+        get: operations["getDocumentFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{kind}/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return the current version of a document kind in one language
+         * @description Public, no session. The newest published version of this kind in the requested language. When this kind has no version in that language, the answer is 404 with a plain message: a version in another language is never returned instead.
+         */
+        get: operations["getCurrentDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the acceptances of the member's organisation
+         * @description The acceptances recorded in the organisation of the session, newest first. Never another organisation's.
+         */
+        get: operations["listAcceptances"];
+        put?: never;
+        /**
+         * Accept the current account-use rules
+         * @description Records an `Acceptance` of kind `account_rules` for the signed-in user and their organisation, against the exact version accepted, with the chosen language and the time. Never refused for account-use rules (it is how a member gets past them). Only the current `account_rules` version in the chosen language can be accepted: an earlier version, a version of another kind or language, or an unknown id answers 409 with the id of the current version in that language (null when none is published in it). Accepting a version already accepted creates nothing and answers 200 with the existing record, so that two submissions at the same moment leave exactly one record.
+         */
+        post: operations["acceptAccountRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/acceptances/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one acceptance of the member's organisation
+         * @description Another organisation's acceptance answers 404, like an unknown id.
+         */
+        get: operations["getAcceptance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a document version
+         * @description Administrator only. Stores the uploaded file unchanged in the database, apart from the version row and in the same transaction, with its SHA-256 `content_hash` and `published_at`. A stored file is never overwritten, and there is no operation to edit or delete a version: a correction is a new version. An existing kind + language + version answers 409. An unknown kind or language, a missing field, an empty file, a repeated field, more than 10 parts, or part headers above 8 KiB answer 422; a file larger than the configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When the database is unavailable, nothing is published and the answer is 503. Publishing a new `account_rules` version flagged `material` asks every member to accept it again.
+         */
+        post: operations["publishDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organisations/{id}/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the acceptances of an organisation
+         * @description Administrator only. Newest first. An unknown organisation answers 404.
+         */
+        get: operations["listOrganisationAcceptances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/organisations": {
         parameters: {
             query?: never;
@@ -1055,6 +1202,83 @@ export interface components {
             detail: string;
             /** @enum {string} */
             reason: "members_only";
+        };
+        AccountRulesNotAccepted: {
+            detail: string;
+            /** @enum {string} */
+            reason: "account_rules_not_accepted";
+        };
+        /** @enum {string} */
+        DocumentKind: "terms" | "data_processing" | "account_rules" | "privacy_notice" | "legal_notices";
+        DocumentVersionUpload: {
+            kind: components["schemas"]["DocumentKind"];
+            language: components["schemas"]["Language"];
+            /** @description The owner's version label, unique per kind and language (for example `1.0`). */
+            version: string;
+            /** @description True when the change is material (it asks for renewed acceptance); false for an editorial change. */
+            material: boolean;
+            /**
+             * Format: binary
+             * @description The document, stored and served unchanged. Not empty. Its media type and file name are kept for the download.
+             */
+            file: string;
+        };
+        DocumentVersion: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocumentKind"];
+            language: components["schemas"]["Language"];
+            version: string;
+            material: boolean;
+            /** @description SHA-256 of the stored file, in lower-case hexadecimal. */
+            content_hash: string;
+            /** Format: date-time */
+            published_at: string;
+            file_name: string;
+            media_type: string;
+            size_bytes: number;
+            /** @description True for the newest published version of this kind and language. */
+            current: boolean;
+        };
+        DocumentVersionList: {
+            documents: components["schemas"]["DocumentVersion"][];
+        };
+        AccountRulesAcceptanceCreate: {
+            /**
+             * Format: uuid
+             * @description The `account_rules` version shown to the member.
+             */
+            document_version_id: string;
+            language: components["schemas"]["Language"];
+        };
+        Acceptance: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "organisation" | "account_rules";
+            /** Format: uuid */
+            organisation_id: string;
+            /**
+             * Format: uuid
+             * @description The user who accepted.
+             */
+            user_id: string;
+            /** @description The exact document versions accepted. */
+            document_version_ids: string[];
+            language: components["schemas"]["Language"];
+            /** Format: date-time */
+            accepted_at: string;
+        };
+        AcceptanceList: {
+            acceptances: components["schemas"]["Acceptance"][];
+        };
+        AcceptanceConflict: {
+            detail: string;
+            /**
+             * Format: uuid
+             * @description The current `account_rules` version in the chosen language; null when none.
+             */
+            current_document_version_id: string | null;
         };
         ProfileField: {
             id: string;
@@ -1532,6 +1756,8 @@ export interface components {
             role: "admin" | "member";
             /** Format: uuid */
             organisation_id: string;
+            /** @description True when this member must accept the current account-use rules before using the workspace (none accepted yet, or a newer version flagged `material` was published in the language they accepted). Always false for an administrator, and while no `account_rules` version is published. */
+            account_rules_acceptance_required: boolean;
         };
         /** @description The header of a demo profile, as `Run` shows a finished run but with no usage, cost, user, organisation or run id. `id` is the id of the `DemoProfile` record. */
         DemoRun: {
@@ -1813,7 +2039,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Hosted instance only: the signed-in user is an administrator, and profile content (supplier names, facts and quotes, assessments and recommendations, notes, the card, the comparison, identity sessions) is visible to the members of the organisation only. Answered before the resource is looked up, so it says nothing about whether the resource exists. A self-hosted instance never answers it (its local administrator is a member of the default organisation). */
+        /** @description Hosted instance only: the signed-in user is an administrator, and profile content (supplier names, facts and quotes, assessments and recommendations, notes, the card, the comparison, identity sessions) is visible to the members of the organisation only. Answered before the resource is looked up, so it says nothing about whether the resource exists. A self-hosted instance never answers it (its local administrator is a member of the default organisation). For a member, the same status answers `AccountRulesNotAccepted` (reason `account_rules_not_accepted`) when they have not accepted the current account-use rules. */
         MembersOnly: {
             headers: {
                 [name: string]: unknown;
@@ -1825,7 +2051,22 @@ export interface components {
                  *       "reason": "members_only"
                  *     }
                  */
-                "application/json": components["schemas"]["MembersOnly"];
+                "application/json": components["schemas"]["MembersOnly"] | components["schemas"]["AccountRulesNotAccepted"];
+            };
+        };
+        /** @description The signed-in member has not accepted the account-use rules that apply to them (none accepted yet, or a newer version flagged `material` was published since). Answered right after the session check, before the resource is looked up. Administrators never get it. */
+        AccountRulesNotAccepted: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "detail": "Accept the account-use rules to continue.",
+                 *       "reason": "account_rules_not_accepted"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountRulesNotAccepted"];
             };
         };
         /** @description Signed in, but this operation is for administrators only. */
@@ -2077,6 +2318,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2100,6 +2342,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2125,6 +2368,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2150,6 +2394,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2349,6 +2594,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2375,13 +2621,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The run is refused, with the reason (#29): the profile quota is used, access has ended, the organisation is not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. */
+            /** @description The run is refused, with the reason (#29): the profile quota is used, access has ended, the organisation is not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2411,6 +2657,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2464,6 +2711,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2605,13 +2853,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. */
+            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2682,13 +2930,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. */
+            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2830,6 +3078,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
             404: components["responses"]["NotFound"];
             /** @description The run has already finished. */
             409: {
@@ -2865,13 +3114,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Access ended, not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. */
+            /** @description Access ended, not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2950,6 +3199,288 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["ReviewConflict"];
             422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listDocumentVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published versions (empty when none is published). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersionList"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getDocumentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, unchanged. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="<file name given at publication>"`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `nosniff`. */
+                    "X-Content-Type-Options"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCurrentDocumentVersion: {
+        parameters: {
+            query: {
+                lang: components["schemas"]["Language"];
+            };
+            header?: never;
+            path: {
+                kind: components["schemas"]["DocumentKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
+                };
+            };
+            /** @description No version of this kind is published in the requested language. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "This document is not published in this language."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listAcceptances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The acceptances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    acceptAccountRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountRulesAcceptanceCreate"];
+            };
+        };
+        responses: {
+            /** @description This version was already accepted by this user; the existing record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Acceptance"];
+                };
+            };
+            /** @description The acceptance was recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Acceptance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The version is not the current account-use rules in the chosen language. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "This is not the current version of the account-use rules.",
+                     *       "current_document_version_id": "7d3f1c52-8a4b-4c1e-9f0a-2b6d5e8c9a11"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AcceptanceConflict"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The acceptance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Acceptance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AccountRulesNotAccepted"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    publishDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["DocumentVersionUpload"];
+            };
+        };
+        responses: {
+            /** @description The version is published. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description This kind, language and version is already published. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "This version of this document is already published in this language."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The file is larger than the configured maximum. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "The file is too large."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            /** @description The database is unavailable; nothing is published. Plain message, no technical details. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOrganisationAcceptances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The acceptances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

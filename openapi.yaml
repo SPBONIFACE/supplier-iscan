@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.21.0
+  version: 0.22.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
@@ -22,6 +22,18 @@ info:
     writes it, and the start of an identity session or of AI work, answers 403 `MembersOnly`
     (reason `members_only`) before any other check except the session (#203). Run lists and run
     metadata (status, dates, cost, errors) stay readable, without supplier names.
+
+
+    Account-use rules (#41): once an `account_rules` document version is published, a member who
+    has not accepted the version that applies to them gets 403 `AccountRulesNotAccepted` (reason
+    `account_rules_not_accepted`) on every member operation, right after the session check, except
+    `GET /auth/me`, `POST /auth/logout`, the `GET /documents` operations (public) and
+    `POST /me/acceptances`. A member's acceptance stays valid until a newer `account_rules` version
+    flagged `material` is published in the language they accepted; a version not flagged
+    `material` asks for nothing. While no `account_rules` version is published, there is nothing
+    to accept and nobody is refused. Administrators are never refused for this reason.
+    `GET /auth/me` says whether the signed-in user must accept
+    (`account_rules_acceptance_required`).
 servers:
   - url: http://localhost:8000
     description: Local development (Docker Compose)
@@ -54,6 +66,15 @@ tags:
     description: Administrator operations. A signed-in member gets 403 on every one of them.
   - name: invitations
     description: Public invitation links (the token is the credential)
+  - name: documents
+    description: >-
+      Published documents (#41): immutable, versioned files per kind and language, readable by
+      everyone without a session. The texts are supplied by the owner; the app stores and serves
+      them unchanged.
+  - name: acceptances
+    description: >-
+      Recorded acceptances of published documents. Create only: there is no operation to edit or
+      delete one.
 # Operations are public unless they declare `security`.
 paths:
   /health:
@@ -144,6 +165,10 @@ paths:
       operationId: getCurrentUser
       tags: [auth]
       summary: Return the signed-in user
+      description: >-
+        Never refused for account-use rules: it says, in `account_rules_acceptance_required`,
+        whether the signed-in member must accept the current account-use rules before using the
+        workspace.
       security:
         - sessionCookie: []
       responses:
@@ -178,6 +203,8 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -203,6 +230,8 @@ paths:
                 $ref: "#/components/schemas/MemberOrganisation"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /profile-definition:
@@ -234,6 +263,8 @@ paths:
                 $ref: "#/components/schemas/ProfileDefinition"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -263,6 +294,8 @@ paths:
                 $ref: "#/components/schemas/IdentityDisclosure"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -523,11 +556,14 @@ paths:
             the organisation is not activated, or the monthly spend cap is reached. On a hosted
             instance, an administrator is refused with reason `members_only` ("Profile content is
             visible to the members of the organisation only"): the administrator tests from a member
-            account.
+            account. A member who has not accepted the current account-use rules is refused with
+            `AccountRulesNotAccepted` first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RunRefused"
+                oneOf:
+                  - $ref: "#/components/schemas/RunRefused"
+                  - $ref: "#/components/schemas/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -554,6 +590,8 @@ paths:
                 $ref: "#/components/schemas/RunList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /runs/{id}:
@@ -581,6 +619,8 @@ paths:
                 $ref: "#/components/schemas/Run"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -635,6 +675,8 @@ paths:
                 $ref: "#/components/schemas/RunFailureList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -844,11 +886,14 @@ paths:
             The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a
             hosted instance, an administrator is refused with reason `members_only` ("Profile
             content is visible to the members of the organisation only"): the administrator tests
-            from a member account.
+            from a member account. A member who has not accepted the current account-use rules is
+            refused with `AccountRulesNotAccepted` first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RunRefused"
+                oneOf:
+                  - $ref: "#/components/schemas/RunRefused"
+                  - $ref: "#/components/schemas/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -940,11 +985,14 @@ paths:
             The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a
             hosted instance, an administrator is refused with reason `members_only` ("Profile
             content is visible to the members of the organisation only"): the administrator tests
-            from a member account.
+            from a member account. A member who has not accepted the current account-use rules is
+            refused with `AccountRulesNotAccepted` first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RunRefused"
+                oneOf:
+                  - $ref: "#/components/schemas/RunRefused"
+                  - $ref: "#/components/schemas/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -1120,6 +1168,8 @@ paths:
                 $ref: "#/components/schemas/Run"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -1160,10 +1210,14 @@ paths:
             Access ended, not activated, or the monthly spend cap is reached. On a hosted instance,
             an administrator is refused with reason `members_only` ("Profile content is visible to
             the members of the organisation only"): the administrator tests from a member account.
+            A member who has not accepted the current account-use rules is refused with
+            `AccountRulesNotAccepted` first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RunRefused"
+                oneOf:
+                  - $ref: "#/components/schemas/RunRefused"
+                  - $ref: "#/components/schemas/AccountRulesNotAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -1275,6 +1329,283 @@ paths:
           $ref: "#/components/responses/ReviewConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /documents:
+    get:
+      operationId: listDocumentVersions
+      tags: [documents]
+      summary: List every published document version
+      description: >-
+        Public, no session. Every published version of every kind and language, grouped by kind
+        and language, newest first within each group. `current` marks the newest version of its
+        kind and language. Earlier versions stay listed and downloadable.
+      responses:
+        "200":
+          description: The published versions (empty when none is published).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentVersionList"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /documents/{id}/file:
+    get:
+      operationId: getDocumentFile
+      tags: [documents]
+      summary: Download the exact file of a document version
+      description: >-
+        Public, no session. Exactly the bytes that were published (their SHA-256 equals the
+        version's `content_hash`), with the media type given at publication, as an attachment.
+        Any version can be downloaded, the current one and every earlier one. A stored file that is
+        missing or does not match its `content_hash` is never served: the answer is 503, like an
+        unavailable database.
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The file, unchanged.
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="<file name given at publication>"`.'
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: Always `nosniff`.
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /documents/{kind}/current:
+    get:
+      operationId: getCurrentDocumentVersion
+      tags: [documents]
+      summary: Return the current version of a document kind in one language
+      description: >-
+        Public, no session. The newest published version of this kind in the requested language.
+        When this kind has no version in that language, the answer is 404 with a plain message:
+        a version in another language is never returned instead.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/DocumentKind"
+        - name: lang
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Language"
+      responses:
+        "200":
+          description: The current version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentVersion"
+        "404":
+          description: No version of this kind is published in the requested language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                detail: This document is not published in this language.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /me/acceptances:
+    post:
+      operationId: acceptAccountRules
+      tags: [acceptances]
+      summary: Accept the current account-use rules
+      description: >-
+        Records an `Acceptance` of kind `account_rules` for the signed-in user and their
+        organisation, against the exact version accepted, with the chosen language and the time.
+        Never refused for account-use rules (it is how a member gets past them). Only the current
+        `account_rules` version in the chosen language can be accepted: an earlier version, a
+        version of another kind or language, or an unknown id answers 409 with the id of the
+        current version in that language (null when none is published in it). Accepting a version
+        already accepted creates nothing and answers 200 with the existing record, so that two
+        submissions at the same moment leave exactly one record.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountRulesAcceptanceCreate"
+      responses:
+        "201":
+          description: The acceptance was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Acceptance"
+        "200":
+          description: This version was already accepted by this user; the existing record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Acceptance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The version is not the current account-use rules in the chosen language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptanceConflict"
+              example:
+                detail: This is not the current version of the account-use rules.
+                current_document_version_id: 7d3f1c52-8a4b-4c1e-9f0a-2b6d5e8c9a11
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      operationId: listAcceptances
+      tags: [acceptances]
+      summary: List the acceptances of the member's organisation
+      description: >-
+        The acceptances recorded in the organisation of the session, newest first. Never another
+        organisation's.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The acceptances.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptanceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /me/acceptances/{id}:
+    get:
+      operationId: getAcceptance
+      tags: [acceptances]
+      summary: Read one acceptance of the member's organisation
+      description: Another organisation's acceptance answers 404, like an unknown id.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The acceptance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Acceptance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AccountRulesNotAccepted"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/document-versions:
+    post:
+      operationId: publishDocumentVersion
+      tags: [admin]
+      summary: Publish a document version
+      description: >-
+        Administrator only. Stores the uploaded file unchanged in the database, apart from the
+        version row and in the same transaction, with its SHA-256 `content_hash` and
+        `published_at`. A stored file is never overwritten, and there is no operation to edit or
+        delete a version: a correction is a new version. An existing kind + language + version
+        answers 409. An unknown kind or language, a missing field, an empty file, a repeated
+        field, more than 10 parts, or part headers above 8 KiB answer 422; a file larger than the
+        configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When the database is
+        unavailable, nothing is published and the answer is 503. Publishing a new `account_rules`
+        version flagged `material` asks every member to accept it again.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DocumentVersionUpload"
+      responses:
+        "201":
+          description: The version is published.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentVersion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: This kind, language and version is already published.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                detail: This version of this document is already published in this language.
+        "413":
+          description: The file is larger than the configured maximum.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                detail: The file is too large.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          description: >-
+            The database is unavailable; nothing is published. Plain message, no technical
+            details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                database:
+                  value:
+                    detail: The service is temporarily unavailable. Please try again in a few minutes.
+  /admin/organisations/{id}/acceptances:
+    get:
+      operationId: listOrganisationAcceptances
+      tags: [admin]
+      summary: List the acceptances of an organisation
+      description: Administrator only. Newest first. An unknown organisation answers 404.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The acceptances.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptanceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /admin/organisations:
@@ -1942,14 +2273,29 @@ components:
         identity sessions) is visible to the members of the organisation only. Answered before the
         resource is looked up, so it says nothing about whether the resource exists. A self-hosted
         instance never answers it (its local administrator is a member of the default
-        organisation).
+        organisation). For a member, the same status answers `AccountRulesNotAccepted` (reason
+        `account_rules_not_accepted`) when they have not accepted the current account-use rules.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/MembersOnly"
+            oneOf:
+              - $ref: "#/components/schemas/MembersOnly"
+              - $ref: "#/components/schemas/AccountRulesNotAccepted"
           example:
             detail: Profile content is visible to the members of the organisation only.
             reason: members_only
+    AccountRulesNotAccepted:
+      description: >-
+        The signed-in member has not accepted the account-use rules that apply to them (none
+        accepted yet, or a newer version flagged `material` was published since). Answered right
+        after the session check, before the resource is looked up. Administrators never get it.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AccountRulesNotAccepted"
+          example:
+            detail: Accept the account-use rules to continue.
+            reason: account_rules_not_accepted
     Forbidden:
       description: Signed in, but this operation is for administrators only.
       content:
@@ -2263,6 +2609,148 @@ components:
         reason:
           type: string
           enum: [members_only]
+    AccountRulesNotAccepted:
+      type: object
+      additionalProperties: false
+      required: [detail, reason]
+      properties:
+        detail:
+          type: string
+        reason:
+          type: string
+          enum: [account_rules_not_accepted]
+    DocumentKind:
+      type: string
+      enum: [terms, data_processing, account_rules, privacy_notice, legal_notices]
+    DocumentVersionUpload:
+      type: object
+      required: [kind, language, version, material, file]
+      properties:
+        kind:
+          $ref: "#/components/schemas/DocumentKind"
+        language:
+          $ref: "#/components/schemas/Language"
+        version:
+          description: The owner's version label, unique per kind and language (for example `1.0`).
+          type: string
+          minLength: 1
+          maxLength: 40
+        material:
+          description: >-
+            True when the change is material (it asks for renewed acceptance); false for an
+            editorial change.
+          type: boolean
+        file:
+          description: >-
+            The document, stored and served unchanged. Not empty. Its media type and file name are
+            kept for the download.
+          type: string
+          format: binary
+    DocumentVersion:
+      type: object
+      additionalProperties: false
+      required:
+        [id, kind, language, version, material, content_hash, published_at, file_name, media_type,
+         size_bytes, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/DocumentKind"
+        language:
+          $ref: "#/components/schemas/Language"
+        version:
+          type: string
+        material:
+          type: boolean
+        content_hash:
+          description: SHA-256 of the stored file, in lower-case hexadecimal.
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        published_at:
+          type: string
+          format: date-time
+        file_name:
+          type: string
+        media_type:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: 1
+        current:
+          description: True for the newest published version of this kind and language.
+          type: boolean
+    DocumentVersionList:
+      type: object
+      additionalProperties: false
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentVersion"
+    AccountRulesAcceptanceCreate:
+      type: object
+      additionalProperties: false
+      required: [document_version_id, language]
+      properties:
+        document_version_id:
+          description: The `account_rules` version shown to the member.
+          type: string
+          format: uuid
+        language:
+          $ref: "#/components/schemas/Language"
+    Acceptance:
+      type: object
+      additionalProperties: false
+      required: [id, kind, organisation_id, user_id, document_version_ids, language, accepted_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [organisation, account_rules]
+        organisation_id:
+          type: string
+          format: uuid
+        user_id:
+          description: The user who accepted.
+          type: string
+          format: uuid
+        document_version_ids:
+          description: The exact document versions accepted.
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+        language:
+          $ref: "#/components/schemas/Language"
+        accepted_at:
+          type: string
+          format: date-time
+    AcceptanceList:
+      type: object
+      additionalProperties: false
+      required: [acceptances]
+      properties:
+        acceptances:
+          type: array
+          items:
+            $ref: "#/components/schemas/Acceptance"
+    AcceptanceConflict:
+      type: object
+      additionalProperties: false
+      required: [detail, current_document_version_id]
+      properties:
+        detail:
+          type: string
+        current_document_version_id:
+          description: The current `account_rules` version in the chosen language; null when none.
+          type: [string, "null"]
+          format: uuid
     ProfileField:
       type: object
       additionalProperties: false
@@ -3380,7 +3868,7 @@ components:
     CurrentUser:
       type: object
       additionalProperties: false
-      required: [id, email, role, organisation_id]
+      required: [id, email, role, organisation_id, account_rules_acceptance_required]
       properties:
         id:
           type: string
@@ -3393,6 +3881,13 @@ components:
         organisation_id:
           type: string
           format: uuid
+        account_rules_acceptance_required:
+          description: >-
+            True when this member must accept the current account-use rules before using the
+            workspace (none accepted yet, or a newer version flagged `material` was published in
+            the language they accepted). Always false for an administrator, and while no
+            `account_rules` version is published.
+          type: boolean
     DemoRun:
       description: >-
         The header of a demo profile, as `Run` shows a finished run but with no usage, cost,

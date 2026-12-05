@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
+from app.acceptances.routes import admin_router as admin_acceptances_router
+from app.acceptances.routes import router as acceptances_router
 from app.assessment.routes import router as assessment_router
 from app.auth.access import PUBLIC
 from app.auth.bootstrap import prepare_database
@@ -20,6 +22,8 @@ from app.config import ConfigurationError, Settings, load_settings, require_run_
 from app.db import Database
 from app.demo.readonly import DemoReadOnlyMiddleware
 from app.demo.routes import router as demo_router
+from app.documents.routes import admin_router as admin_documents_router
+from app.documents.routes import public_router as documents_router
 from app.errors import install_error_handlers
 from app.financial.table import CountryTable, load_country_table
 from app.health import DatabaseCheck, HealthStatus, make_database_check
@@ -216,6 +220,10 @@ def create_app(
     app.include_router(admin_organisations_router)
     app.include_router(admin_invitations_router)
     app.include_router(admin_suppression_router)
+    app.include_router(admin_documents_router)
+    app.include_router(admin_acceptances_router)
+    app.include_router(documents_router)
+    app.include_router(acceptances_router)
     app.include_router(invitations_router)
     return app
 

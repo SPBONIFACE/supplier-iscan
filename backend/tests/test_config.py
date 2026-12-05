@@ -124,3 +124,18 @@ def test_the_comparison_maximum_is_a_setting_with_a_local_default() -> None:
     for value in ("1", "0", "many", "-3"):
         with pytest.raises(ConfigurationError, match="COMPARISON_MAX_PROFILES"):
             load_settings({"COMPARISON_MAX_PROFILES": value})
+
+
+def test_the_document_maximum_size_is_a_setting() -> None:
+    default = load_settings({})
+    custom = load_settings({"DOCUMENT_MAX_MEGABYTES": "5"})
+    largest = load_settings({"DOCUMENT_MAX_MEGABYTES": "25"})
+
+    # The documents are stored in the database: no storage folder to configure (#41).
+    assert not hasattr(default, "document_storage_dir")
+    assert default.document_max_bytes == 20 * 1024 * 1024
+    assert custom.document_max_bytes == 5 * 1024 * 1024
+    assert largest.document_max_bytes == 25 * 1024 * 1024
+    for value in ("0", "26", "500", "big", "1.5"):
+        with pytest.raises(ConfigurationError, match="DOCUMENT_MAX_MEGABYTES"):
+            load_settings({"DOCUMENT_MAX_MEGABYTES": value})
