@@ -39,8 +39,11 @@ def test_valid_login_returns_200_and_a_secure_session_cookie(
         "email": user.email,
         "role": "member",
         "organisation_id": str(user.organisation_id),
-        # Nothing to accept while no account-use rules are published (#41).
+        # Self-hosted: no activation; nothing to accept while no account-use rules are published
+        # (#41).
+        "organisation_acceptance_required": None,
         "account_rules_acceptance_required": False,
+        "account_rules_renewal": False,
     }
     token, flags = session_cookie(response.headers["set-cookie"])
     assert token

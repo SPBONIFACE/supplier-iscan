@@ -35,13 +35,21 @@ def test_the_document_reads_are_public_in_the_contract() -> None:
     for path in ("/documents", "/documents/{id}/file", "/documents/{kind}/current"):
         assert "security" not in paths[path]["get"], path
     assert paths["/me/acceptances"]["post"]["security"] == [{"sessionCookie": []}]
-    assert "403" not in paths["/me/acceptances"]["post"]["responses"]  # never refused for rules
+    # Never refused for the rules; only (#41 part 2) while the organisation is not active.
+    refusal = paths["/me/acceptances"]["post"]["responses"]["403"]["content"]["application/json"]
+    assert refusal["schema"] == {"$ref": "#/components/schemas/OrganisationAcceptanceRequired"}
     assert "403" not in paths["/auth/me"]["get"]["responses"]
 
 
 def test_every_member_operation_declares_the_account_rules_refusal() -> None:
     contract = load_contract()
-    exempt = {("/auth/me", "get"), ("/auth/logout", "post"), ("/me/acceptances", "post")}
+    exempt = {
+        ("/auth/me", "get"),
+        ("/auth/logout", "post"),
+        ("/me/acceptances", "post"),
+        ("/organisation/activation", "get"),
+        ("/organisation/activation", "post"),
+    }
     refusal = "#/components/schemas/AccountRulesNotAccepted"
     checked = 0
     for path, item in contract["paths"].items():
