@@ -6,8 +6,9 @@
     GET  /admin/organisations/{id}/acceptances administrator: an organisation's acceptances
 
 Acceptances are create-only: there is no route to edit or delete one. `POST /me/acceptances` is
-the one member route reachable before accepting (with `GET /auth/me`, `POST /auth/logout` and the
-public documents): it checks the session only.
+the one member route reachable before accepting (with `GET /auth/me`, `POST /auth/logout`, the
+activation routes and the public documents): it checks the session and that the organisation is
+active (the account-use rules come only after activation), not the rules themselves.
 """
 
 import logging
@@ -22,7 +23,7 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth.access import OWN_ACCOUNT
-from app.auth.dependencies import SessionPrincipal, require_administrator
+from app.auth.dependencies import ActivatedPrincipal, require_administrator
 from app.db import DbSession
 from app.documents.service import current_version
 from app.errors import not_found, parse_resource_id
@@ -51,6 +52,16 @@ class AccountRulesAcceptanceCreate(BaseModel):
     language: Literal["en", "fr"]
 
 
+class LegalEntityOut(BaseModel):
+    """Mirrors components/schemas/LegalEntity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    legal_name: str
+    country: str
+    registration_id: str | None
+
+
 class AcceptanceOut(BaseModel):
     """Mirrors components/schemas/Acceptance."""
 
@@ -60,6 +71,8 @@ class AcceptanceOut(BaseModel):
     kind: Literal["organisation", "account_rules"]
     organisation_id: uuid.UUID
     user_id: uuid.UUID
+    legal_entity: LegalEntityOut | None
+    authority_statement: str | None
     document_version_ids: list[uuid.UUID]
     language: Literal["en", "fr"]
     accepted_at: datetime
@@ -80,6 +93,8 @@ def acceptance_out(acceptance: Acceptance) -> AcceptanceOut:
             "kind": acceptance.kind,
             "organisation_id": acceptance.organisation_id,
             "user_id": acceptance.user_id,
+            "legal_entity": acceptance.legal_entity,
+            "authority_statement": acceptance.authority_statement,
             "document_version_ids": acceptance.document_version_ids,
             "language": acceptance.language,
             "accepted_at": acceptance.accepted_at,
@@ -95,7 +110,7 @@ def acceptance_out(acceptance: Acceptance) -> AcceptanceOut:
 )
 def accept_account_rules(
     body: AccountRulesAcceptanceCreate,
-    principal: SessionPrincipal,
+    principal: ActivatedPrincipal,
     response: Response,
     db: DbSession,
 ) -> AcceptanceOut | JSONResponse:

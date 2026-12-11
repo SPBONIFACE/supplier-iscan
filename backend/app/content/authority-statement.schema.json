@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Authority statement",
+  "description": "The statement a representative confirms when activating an organisation (#41), in English and French. Owner-supplied regulatory text, shown and recorded exactly as written.",
+  "type": "object",
+  "required": ["en", "fr"],
+  "properties": {
+    "_comment": { "type": "string" },
+    "en": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+    "fr": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" }
+  },
+  "additionalProperties": false
+}

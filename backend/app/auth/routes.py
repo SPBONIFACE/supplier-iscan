@@ -9,7 +9,11 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.acceptances.rules import account_rules_acceptance_required
+from app.acceptances.rules import (
+    account_rules_acceptance_required,
+    account_rules_accepted_before,
+)
+from app.activation.state import organisation_acceptance_required
 from app.auth.access import OWN_ACCOUNT, PUBLIC
 from app.auth.dependencies import SessionPrincipal
 from app.auth.passwords import (
@@ -20,8 +24,10 @@ from app.auth.passwords import (
     verify_password,
 )
 from app.auth.sessions import clear_session_cookie, open_session, set_session_cookie
+from app.config import Settings
 from app.db import DbSession, utc_now
 from app.models import UsageEvent, User, UserSession
+from app.settings_dependency import CurrentSettings
 
 logger = logging.getLogger(__name__)
 
@@ -49,28 +55,41 @@ class CurrentUser(BaseModel):
     email: str
     role: Literal["admin", "member"]
     organisation_id: uuid.UUID
+    organisation_acceptance_required: Literal["activation", "renewal"] | None
     account_rules_acceptance_required: bool
+    account_rules_renewal: bool
 
 
 def current_user(
-    db: Session, user_id: uuid.UUID, email: str, role: str, organisation_id: uuid.UUID
+    db: Session,
+    settings: Settings,
+    user_id: uuid.UUID,
+    email: str,
+    role: str,
+    organisation_id: uuid.UUID,
 ) -> CurrentUser:
-    """The signed-in user, with whether they must accept the account-use rules first (#41)."""
+    """The signed-in user, with what they must accept first (#41): the organisation's activation
+    or renewal (it comes first), then the account-use rules (and whether that is a renewal)."""
+    rules_required = account_rules_acceptance_required(db, user_id, role)
     return CurrentUser.model_validate(
         {
             "id": user_id,
             "email": email,
             "role": role,
             "organisation_id": organisation_id,
-            "account_rules_acceptance_required": account_rules_acceptance_required(
-                db, user_id, role
+            "organisation_acceptance_required": organisation_acceptance_required(
+                db, organisation_id, role, settings
             ),
+            "account_rules_acceptance_required": rules_required,
+            "account_rules_renewal": rules_required and account_rules_accepted_before(db, user_id),
         }
     )
 
 
 @router.post("/login", response_model=CurrentUser, dependencies=[PUBLIC])
-def login(body: LoginRequest, response: Response, db: DbSession) -> CurrentUser:
+def login(
+    body: LoginRequest, response: Response, db: DbSession, settings: CurrentSettings
+) -> CurrentUser:
     now = utc_now()
     user = db.scalar(select(User).where(User.email == normalise_email(body.email)))
 
@@ -102,7 +121,7 @@ def login(body: LoginRequest, response: Response, db: DbSession) -> CurrentUser:
     logger.info("Login succeeded for user %s", user.id)
 
     set_session_cookie(response, token)
-    return current_user(db, user.id, user.email, user.role, user.organisation_id)
+    return current_user(db, settings, user.id, user.email, user.role, user.organisation_id)
 
 
 @router.post(
@@ -124,8 +143,16 @@ def logout(principal: SessionPrincipal, db: DbSession) -> Response:
 
 
 @router.get("/me", response_model=CurrentUser, dependencies=[OWN_ACCOUNT])
-def get_current_user(principal: SessionPrincipal, db: DbSession) -> CurrentUser:
-    # Session only: a member who must accept the account-use rules reads this to find out (#41).
+def get_current_user(
+    principal: SessionPrincipal, db: DbSession, settings: CurrentSettings
+) -> CurrentUser:
+    # Session only: a member who must activate, renew or accept the account-use rules reads this
+    # to find out (#41).
     return current_user(
-        db, principal.user_id, principal.email, principal.role, principal.organisation_id
+        db,
+        settings,
+        principal.user_id,
+        principal.email,
+        principal.role,
+        principal.organisation_id,
     )

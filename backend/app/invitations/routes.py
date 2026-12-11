@@ -220,4 +220,4 @@ def accept_invitation(
     )
 
     set_session_cookie(response, accepted.session_token)
-    return current_user(db, user.id, user.email, user.role, user.organisation_id)
+    return current_user(db, settings, user.id, user.email, user.role, user.organisation_id)
