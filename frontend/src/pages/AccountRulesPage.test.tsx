@@ -281,7 +281,7 @@ describe("account-use rules screen", () => {
       await screen.findByRole("heading", { name: "Règles d’utilisation du compte" }),
     ).toBeTruthy();
     expect(mocks.getCurrentDocument).toHaveBeenCalledWith("account_rules", "fr");
-    expect(screen.getByRole("button", { name: "Accepter et continuer" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Accepter et continuer" })).toBeTruthy();
   });
 });
 
