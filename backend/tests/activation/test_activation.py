@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.activation.statement import load_authority_statements
 from app.config import ConfigurationError, Settings
+from app.db import utc_now
 from app.models import Acceptance
 from tests.activation.support import (
     ACTIVATION,
@@ -139,6 +140,54 @@ def test_with_no_configured_period_the_access_has_no_end(
     assert organisation_row(engine, member.organisation_id).access_ends_at is None
 
 
+def test_a_later_end_the_administrator_set_while_pending_is_kept(
+    engine: Engine, settings: Settings
+) -> None:
+    # Owner decision, 11 Dec 2026: the later of the administrator's end and activation + period.
+    client = hosted_client(engine, settings)
+    documents = publish_organisation_documents(client, engine)
+    admin_end = utc_now() + timedelta(days=TEST_PERIOD_DAYS * 20)
+    member, token = organisation_member(
+        engine, access_period_days=TEST_PERIOD_DAYS, access_ends_at=admin_end
+    )
+
+    assert activate(client, token, documents).status_code == 201
+
+    assert organisation_row(engine, member.organisation_id).access_ends_at == admin_end
+
+
+def test_an_earlier_end_the_administrator_set_is_replaced_by_the_period(
+    engine: Engine, settings: Settings
+) -> None:
+    client = hosted_client(engine, settings)
+    documents = publish_organisation_documents(client, engine)
+    admin_end = utc_now() + timedelta(days=1)
+    member, token = organisation_member(
+        engine, access_period_days=TEST_PERIOD_DAYS, access_ends_at=admin_end
+    )
+
+    assert activate(client, token, documents).status_code == 201
+
+    [recorded] = acceptances_of(engine, member.organisation_id)
+    ends = organisation_row(engine, member.organisation_id).access_ends_at
+    assert ends == recorded.accepted_at + timedelta(days=TEST_PERIOD_DAYS)
+    assert ends is not None
+    assert ends > admin_end
+
+
+def test_with_no_configured_period_the_end_the_administrator_set_is_kept(
+    engine: Engine, settings: Settings
+) -> None:
+    client = hosted_client(engine, settings)
+    documents = publish_organisation_documents(client, engine)
+    admin_end = utc_now() + timedelta(days=3)
+    member, token = organisation_member(engine, access_period_days=None, access_ends_at=admin_end)
+
+    assert activate(client, token, documents).status_code == 201
+
+    assert organisation_row(engine, member.organisation_id).access_ends_at == admin_end
+
+
 def test_the_legal_entity_is_recorded_without_its_optional_identifier(
     engine: Engine, settings: Settings
 ) -> None:
@@ -204,6 +253,66 @@ def test_a_missing_legal_entity_or_an_unticked_box_answers_422(
     assert field in {error["field"] for error in response.json()["errors"]}
     assert acceptances_of(engine, member.organisation_id) == []
     assert organisation_row(engine, member.organisation_id).status == "pending_activation"
+
+
+@pytest.mark.parametrize(
+    ("legal_entity", "field"),
+    [
+        ({"legal_name": "Example\u0000Buyer", "country": "FR"}, "legal_name"),
+        ({"legal_name": "Example\u0007", "country": "FR"}, "legal_name"),
+        ({"legal_name": "Example\nBuyer", "country": "FR"}, "legal_name"),
+        ({"legal_name": "Example\tBuyer", "country": "FR"}, "legal_name"),
+        ({"legal_name": "\u0000", "country": "FR"}, "legal_name"),
+        ({"legal_name": "Example\u007fBuyer", "country": "FR"}, "legal_name"),
+        ({"legal_name": "Example\u0085Buyer", "country": "FR"}, "legal_name"),
+        (
+            {"legal_name": "Example", "country": "FR", "registration_id": "12\u00003"},
+            "registration_id",
+        ),
+        ({"legal_name": "Example", "country": "FR", "registration_id": "12\n3"}, "registration_id"),
+        (
+            {"legal_name": "Example", "country": "FR", "registration_id": "\u001b[31m"},
+            "registration_id",
+        ),
+    ],
+)
+def test_a_control_character_in_the_legal_entity_answers_422(
+    engine: Engine, settings: Settings, legal_entity: dict[str, Any], field: str
+) -> None:
+    client = hosted_client(engine, settings)
+    documents = publish_organisation_documents(client, engine)
+    member, token = organisation_member(engine)
+
+    response = activate(client, token, documents, legal_entity=legal_entity)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [
+        {"field": field, "message": "Must not contain control characters."}
+    ]
+    assert acceptances_of(engine, member.organisation_id) == []
+    assert organisation_row(engine, member.organisation_id).status == "pending_activation"
+
+
+def test_surrounding_whitespace_is_trimmed_before_control_characters_are_checked(
+    engine: Engine, settings: Settings
+) -> None:
+    client = hosted_client(engine, settings)
+    documents = publish_organisation_documents(client, engine)
+    _, token = organisation_member(engine)
+
+    response = activate(
+        client,
+        token,
+        documents,
+        legal_entity={
+            "legal_name": "\t Example Buyer SA\n",
+            "country": "FR",
+            "registration_id": " 123\r\n",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["legal_entity"] == LEGAL_ENTITY
 
 
 def test_versions_that_are_not_the_current_set_answer_409_with_the_current_ids(

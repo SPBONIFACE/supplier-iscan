@@ -16,11 +16,12 @@ confirmed by any member (owner decision, 11 Dec 2026).
 
 An acceptance is create-only. Activation records one `Acceptance` of kind `organisation` and sets
 the organisation `active`; from `pending_activation` it also starts the access period (the
-organisation's configured `access_period_days`), from `acceptance_renewal_required` it leaves the
-access period unchanged.
+organisation's configured `access_period_days`, or a later end the administrator already set while
+pending), from `acceptance_renewal_required` it leaves the access period unchanged.
 """
 
 import logging
+import unicodedata
 import uuid
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -65,6 +66,7 @@ NOT_CURRENT = "These are not the current versions of the organisation documents.
 NOT_PUBLISHED = "A document to accept is not published in this language."
 AUTHORITY_NOT_CONFIRMED = "Confirm your authority to accept on behalf of the organisation."
 UNKNOWN_COUNTRY = "Country is not valid."
+CONTROL_CHARACTER = "Must not contain control characters."
 NOT_ACTIVATED_YET = "This organisation has not been activated yet."
 NOT_REPRESENTATIVE = "Only your organisation's representative can activate it."
 NOT_REPRESENTATIVE_REASON = "not_organisation_representative"
@@ -246,6 +248,12 @@ def activate_organisation(
         raise InvalidField("authority_confirmed", AUTHORITY_NOT_CONFIRMED)
     if not is_country_code(body.legal_entity.country):
         raise InvalidField("country", UNKNOWN_COUNTRY)
+    # Surrounding whitespace is already trimmed (StringConstraints); a control character left in
+    # the value would reach the acceptance, acceptance.json and the screens, so it is refused.
+    if _has_control_character(body.legal_entity.legal_name):
+        raise InvalidField("legal_name", CONTROL_CHARACTER)
+    if _has_control_character(body.legal_entity.registration_id):
+        raise InvalidField("registration_id", CONTROL_CHARACTER)
     if settings.organisations_skip_activation:
         return _conflict(SELF_HOSTED, [])
 
@@ -288,9 +296,9 @@ def activate_organisation(
         accepted_at=now,
     )
     if starting and organisation.access_period_days is not None:
-        # The access period starts at activation (spec F7); a renewal leaves it unchanged. With no
-        # configured period, nothing is changed (no end, unless the administrator set one).
-        organisation.access_ends_at = now + timedelta(days=organisation.access_period_days)
+        organisation.access_ends_at = _access_end_at_activation(
+            now + timedelta(days=organisation.access_period_days), organisation.access_ends_at
+        )
     organisation.status = ACTIVE
     db.add(acceptance)
     db.commit()
@@ -302,6 +310,20 @@ def activate_organisation(
         acceptance.id,
     )
     return acceptance_out(acceptance)
+
+
+def _access_end_at_activation(period_end: datetime, admin_end: datetime | None) -> datetime:
+    """The access period starts at activation (spec F7): activation time plus the configured
+    period, unless an administrator already set a later end while the organisation was pending,
+    which is kept (owner decision, 11 Dec 2026). With no configured period the caller changes
+    nothing; a renewal leaves the end unchanged."""
+    if admin_end is not None and admin_end > period_end:
+        return admin_end
+    return period_end
+
+
+def _has_control_character(text: str | None) -> bool:
+    return text is not None and any(unicodedata.category(char) == "Cc" for char in text)
 
 
 def _legal_entity(entity: LegalEntityInput) -> dict[str, Any]:
