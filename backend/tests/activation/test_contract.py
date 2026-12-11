@@ -41,7 +41,10 @@ def test_every_member_operation_declares_the_organisation_refusal() -> None:
             if not operation.get("security") or path.startswith("/admin/"):
                 continue
             if (path, method) in exempt:
-                assert "403" not in operation["responses"], (method, path)
+                # Never refused for the organisation's state (only, for POST activation, when the
+                # member is not the representative).
+                declared = operation["responses"].get("403", {})
+                assert refusal not in str(declared), (method, path)
                 continue
             response = operation["responses"]["403"]
             if "$ref" in response:
@@ -56,8 +59,11 @@ def test_every_member_operation_declares_the_organisation_refusal() -> None:
 def test_activation_responses_match_the_contract(engine: Engine, settings: Settings) -> None:
     client = hosted_client(engine, settings)
     documents = publish_organisation_documents(client, engine)
-    _, token = organisation_member(engine)
+    member, token = organisation_member(engine)
+    _, later = organisation_member(engine, organisation_id=member.organisation_id)
 
+    check(activation(client, later), ACTIVATION, "get", 200)
+    check(activate(client, later, documents), ACTIVATION, "post", 403)
     check(activation(client, token), ACTIVATION, "get", 200)
     check(activation(client, token, "de"), ACTIVATION, "get", 422)
     check(send_with_session(client, "GET", f"{ACTIVATION}?lang=en", None), ACTIVATION, "get", 401)

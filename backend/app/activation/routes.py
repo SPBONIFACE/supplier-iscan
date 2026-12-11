@@ -10,6 +10,10 @@ the session only: they are how a member of an organisation that is not active ge
 `organisation_not_activated` / `organisation_acceptance_renewal_required`. On a self-hosted
 instance organisations are active from creation and both answer 409.
 
+The first activation is for the organisation's representative only (`app.activation.service.
+representative_email`; other members get 403 `not_organisation_representative`); a renewal may be
+confirmed by any member (owner decision, 11 Dec 2026).
+
 An acceptance is create-only. Activation records one `Acceptance` of kind `organisation` and sets
 the organisation `active`; from `pending_activation` it also starts the access period (the
 organisation's configured `access_period_days`), from `acceptance_renewal_required` it leaves the
@@ -33,13 +37,14 @@ from app.activation.service import (
     accepted_versions,
     changed_documents,
     current_set,
+    is_representative,
     latest_acceptance,
     lock_organisation_documents,
 )
 from app.activation.state import ACTIVE, PENDING, RENEWAL_REQUIRED
 from app.activation.statement import authority_statements
 from app.auth.access import OWN_ACCOUNT
-from app.auth.dependencies import SessionPrincipal, require_administrator
+from app.auth.dependencies import Principal, SessionPrincipal, require_administrator
 from app.countries import is_country_code
 from app.db import DbSession, utc_now
 from app.documents.routes import DocumentVersionOut, version_out
@@ -61,6 +66,8 @@ NOT_PUBLISHED = "A document to accept is not published in this language."
 AUTHORITY_NOT_CONFIRMED = "Confirm your authority to accept on behalf of the organisation."
 UNKNOWN_COUNTRY = "Country is not valid."
 NOT_ACTIVATED_YET = "This organisation has not been activated yet."
+NOT_REPRESENTATIVE = "Only your organisation's representative can activate it."
+NOT_REPRESENTATIVE_REASON = "not_organisation_representative"
 
 router = APIRouter(prefix="/organisation/activation", tags=["organisation"])
 admin_router = APIRouter(
@@ -130,6 +137,7 @@ class OrganisationActivationOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["pending_activation", "active", "acceptance_renewal_required"]
+    can_confirm: bool
     language: Language
     documents: list[OrganisationDocumentOut]
     complete: bool
@@ -175,6 +183,14 @@ def _renewal(db: DbSession, acceptance: Acceptance) -> ActivationRenewalOut:
     )
 
 
+def _may_confirm(db: DbSession, organisation: Organisation, principal: Principal) -> bool:
+    """The first activation is for the representative only; a renewal for any member (owner
+    decision, 11 Dec 2026); nothing to confirm while active."""
+    if organisation.status == PENDING:
+        return is_representative(db, organisation.id, principal.email, utc_now())
+    return organisation.status == RENEWAL_REQUIRED
+
+
 @router.get("", response_model=OrganisationActivationOut, dependencies=[OWN_ACCOUNT])
 def get_organisation_activation(
     lang: Language,
@@ -196,6 +212,7 @@ def get_organisation_activation(
     return OrganisationActivationOut.model_validate(
         {
             "status": organisation.status,
+            "can_confirm": _may_confirm(db, organisation, principal),
             "language": lang,
             "documents": [
                 {
@@ -243,6 +260,12 @@ def activate_organisation(
     submitted = body.document_version_ids
     if organisation.status == ACTIVE:
         conflict = (ALREADY_ACTIVE, [])
+    elif not _may_confirm(db, organisation, principal):
+        db.rollback()  # releases the locks at once; nothing was written
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": NOT_REPRESENTATIVE, "reason": NOT_REPRESENTATIVE_REASON},
+        )
     elif len(current_ids) != len(documents):
         conflict = (NOT_PUBLISHED, current_ids)
     elif len(submitted) != len(current_ids) or set(submitted) != set(current_ids):

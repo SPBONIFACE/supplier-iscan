@@ -33,6 +33,7 @@ from tests.activation.support import (
 )
 from tests.auth_support import send_with_session
 from tests.documents.support import admin_token, publish, published_id
+from tests.factories import create_session
 from tests.support import BASE_URL, make_client
 
 TEST_PERIOD_DAYS = 17  # arbitrary: the period is the organisation's configuration
@@ -299,10 +300,11 @@ def test_two_confirmations_at_the_same_moment_record_one_acceptance(
     client = hosted_client(engine, settings)
     documents = publish_organisation_documents(client, engine)
     for _ in range(5):
+        # The representative, from two sessions (only they may confirm the first activation).
         member, token = organisation_member(engine)
-        _, colleague = organisation_member(engine, organisation_id=member.organisation_id)
+        second_session = create_session(engine, member.id)
 
-        statuses = confirm_together(client.app, [token, colleague], documents)
+        statuses = confirm_together(client.app, [token, second_session], documents)
 
         assert sorted(statuses) == [201, 409]
         assert len(acceptances_of(engine, member.organisation_id)) == 1

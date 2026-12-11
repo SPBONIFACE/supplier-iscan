@@ -5,6 +5,7 @@ the authority statement is the shipped placeholder content file: no test contain
 Numbers (access periods) are arbitrary test values, not product terms.
 """
 
+import secrets
 import uuid
 from dataclasses import replace
 from datetime import datetime
@@ -16,10 +17,17 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.db import utc_now
 from app.models import Organisation
 from tests.auth_support import send_with_session
 from tests.documents.support import publish, published_id
-from tests.factories import TestUser, create_organisation, create_session, create_user
+from tests.factories import (
+    TestUser,
+    create_invitation,
+    create_organisation,
+    create_session,
+    create_user,
+)
 from tests.support import make_client
 
 ACTIVATION = "/organisation/activation"
@@ -52,13 +60,20 @@ def organisation_member(
     access_ends_at: datetime | None = None,
     organisation_id: Any = None,
 ) -> tuple[TestUser, str]:
-    """A member (and a session) of a new organisation in `status`, or of `organisation_id`."""
+    """A member (and a session) of a new organisation in `status`, or of `organisation_id`.
+
+    The member joins through an invitation, used, as in the real flow: the first member of a new
+    organisation is therefore its representative (earliest live invitation); a member added to an
+    existing organisation is invited later and is not."""
     if organisation_id is None:
         organisation_id = create_organisation(engine, status=status, access_ends_at=access_ends_at)
         with Session(engine) as db:
             db.get_one(Organisation, organisation_id).access_period_days = access_period_days
             db.commit()
-    member = create_user(engine, organisation_id=uuid.UUID(str(organisation_id)))
+    organisation_id = uuid.UUID(str(organisation_id))
+    email = f"member-{secrets.token_hex(4)}@example.test"
+    create_invitation(engine, organisation_id, email=email, used_at=utc_now())
+    member = create_user(engine, email=email, organisation_id=organisation_id)
     return member, create_session(engine, member.id)
 
 

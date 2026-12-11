@@ -17,13 +17,15 @@ before it (and the publication then asks the organisation to renew).
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import exists, select, text, update
+from sqlalchemy import and_, exists, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.activation.state import ACTIVE, RENEWAL_REQUIRED
+from app.auth.passwords import normalise_email
 from app.documents.service import current_version
-from app.models import Acceptance, DocumentVersion, Organisation
+from app.models import Acceptance, DocumentVersion, Invitation, Organisation
 
 ORGANISATION_DOCUMENTS = ("terms", "data_processing")
 ORGANISATION = "organisation"
@@ -37,6 +39,28 @@ def lock_organisation_documents(db: Session) -> None:
     db.execute(
         text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ORGANISATION_DOCUMENTS_LOCK_KEY}
     )
+
+
+def representative_email(db: Session, organisation_id: uuid.UUID, now: datetime) -> str | None:
+    """The email of the organisation's representative (owner decision, 11 Dec 2026, option A):
+    the one on its earliest invitation that is neither revoked nor expired unused (a used
+    invitation counts as live). None when there is no such invitation. Emails are stored
+    normalised (lower-cased, trimmed) on invitations and users alike."""
+    live = and_(
+        Invitation.revoked_at.is_(None),
+        or_(Invitation.used_at.is_not(None), Invitation.expires_at > now),
+    )
+    return db.scalar(
+        select(Invitation.email)
+        .where(Invitation.organisation_id == organisation_id, live)
+        .order_by(Invitation.created_at, Invitation.id)
+        .limit(1)
+    )
+
+
+def is_representative(db: Session, organisation_id: uuid.UUID, email: str, now: datetime) -> bool:
+    representative = representative_email(db, organisation_id, now)
+    return representative is not None and representative == normalise_email(email)
 
 
 def current_set(db: Session, language: str) -> list[tuple[str, DocumentVersion | None]]:
