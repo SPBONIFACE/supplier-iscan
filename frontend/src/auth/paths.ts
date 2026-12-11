@@ -27,3 +27,22 @@ export function safeNext(value: string | null): string | null {
 /** Members land in the workspace, administrators in the administrator area. */
 export const homePath = (user: CurrentUser): string =>
   user.role === "admin" ? "/admin" : "/workspace";
+
+export const ACTIVATION_PATH = "/activation";
+export const ACCOUNT_RULES_PATH = "/account-rules";
+
+/**
+ * The screen a member must go through before any other (#41), or null. The organisation is
+ * activated (or renews its acceptance) first; the account-use rules come only after. Administrators
+ * and self-hosted members (the API then answers null and false) never have one.
+ */
+export function requiredGate(user: CurrentUser): string | null {
+  if (user.role !== "member") return null;
+  if (user.organisation_acceptance_required) return ACTIVATION_PATH;
+  if (user.account_rules_acceptance_required) return ACCOUNT_RULES_PATH;
+  return null;
+}
+
+/** The gate screen, remembering the page asked for so the member reaches it afterwards. */
+export const gateUrl = (gate: string, target: string): string =>
+  target === "/" ? gate : `${gate}?next=${encodeURIComponent(target)}`;
