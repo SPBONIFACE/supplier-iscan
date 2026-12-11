@@ -172,7 +172,9 @@ describe("account-use rules screen", () => {
     await screen.findByRole("checkbox");
     expect(screen.getByText("Renewed acceptance needed")).toBeTruthy();
     expect(
-      screen.getByText(/Version 2\.0 of the account-use rules replaces the version you accepted earlier/),
+      screen.getByText(
+        /Version 2\.0 of the account-use rules replaces the version you accepted earlier/,
+      ),
     ).toBeTruthy();
     expect(
       screen.getByText(
@@ -191,7 +193,9 @@ describe("account-use rules screen", () => {
     mocks.acceptAccountRules.mockResolvedValueOnce(fail("conflict", 409));
     mocks.getCurrentDocument
       .mockResolvedValueOnce(ok(rules()))
-      .mockResolvedValueOnce(ok(rules({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "2.1" })));
+      .mockResolvedValueOnce(
+        ok(rules({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "2.1" })),
+      );
     const user = userEvent.setup();
     renderApp("/account-rules");
     await screen.findByText(/Version 2\.0 ·/);
