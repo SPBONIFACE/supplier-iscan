@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api";
+import { saveFile as save } from "../lib/saveFile";
 import { Button } from "./ui";
 
 type Props = {
@@ -12,18 +13,6 @@ type Props = {
   /** The id is a demo profile's: the public demo route builds the file (#50). */
   demo?: boolean;
 };
-
-/** Hands a downloaded file to the browser. Only a blob URL of our own response is used. */
-function save(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function DownloadPdf({ runId, unavailableReason, demo = false }: Props) {
   const { t, i18n } = useTranslation();

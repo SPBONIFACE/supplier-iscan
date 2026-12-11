@@ -43,6 +43,23 @@ export type DemoProfileList = components["schemas"]["DemoProfileList"];
 export type DemoComparison = components["schemas"]["DemoComparison"];
 export type RunRefusalReason = NonNullable<MemberOrganisation["run_refusal_reason"]>;
 export type FieldError = components["schemas"]["ValidationError"]["errors"][number];
+export type DocumentVersion = components["schemas"]["DocumentVersion"];
+export type DocumentKind = components["schemas"]["DocumentKind"];
+export type Acceptance = components["schemas"]["Acceptance"];
+export type OrganisationActivation = components["schemas"]["OrganisationActivation"];
+export type OrganisationActivationCreate = components["schemas"]["OrganisationActivationCreate"];
+/** Why a member operation was refused before its own checks (#41), or why a confirmation was. */
+export type AccessRefusalReason =
+  | components["schemas"]["AccountRulesNotAccepted"]["reason"]
+  | components["schemas"]["OrganisationAcceptanceRequired"]["reason"]
+  | components["schemas"]["NotOrganisationRepresentative"]["reason"];
+
+const ACCESS_REFUSAL_REASONS: readonly string[] = [
+  "account_rules_not_accepted",
+  "organisation_not_activated",
+  "organisation_acceptance_renewal_required",
+  "not_organisation_representative",
+] satisfies AccessRefusalReason[];
 
 /** Why a call failed, in terms the screens act on. */
 export type ApiFailure = {
@@ -52,6 +69,8 @@ export type ApiFailure = {
   errors: FieldError[];
   /** Why a run start was refused (403 on POST /runs). */
   reason?: RunRefusalReason;
+  /** A 403 for the organisation's state, the account-use rules or the representative rule (#41). */
+  accessReason?: AccessRefusalReason;
   /** The server's plain message on a 409 (matched only for the one case the screens tell apart). */
   detail?: string;
   /** The value stored now, on a 409 about an outdated version. The screen narrows its type. */
@@ -112,7 +131,14 @@ function settle<T>(raw: Raw<T>): ApiResult<T> {
     | { errors?: FieldError[]; reason?: RunRefusalReason; detail?: unknown; current?: unknown }
     | undefined;
   const result = failure(raw.response.status, Array.isArray(body?.errors) ? body.errors : []);
-  if (result.kind === "refused") return { ...result, reason: body?.reason };
+  if (result.kind === "refused") {
+    const raw: unknown = body?.reason;
+    const accessReason =
+      typeof raw === "string" && ACCESS_REFUSAL_REASONS.includes(raw)
+        ? (raw as AccessRefusalReason)
+        : undefined;
+    return { ...result, reason: body?.reason, ...(accessReason ? { accessReason } : {}) };
+  }
   if (result.kind === "conflict") {
     return {
       ...result,
@@ -303,4 +329,44 @@ export const api = {
 
   startRun: (identityId: string) =>
     call(() => client.POST("/runs", { body: { identity_id: identityId } })),
+
+  /** The current version of a document kind in one language (public; 404 when not published in it). */
+  getCurrentDocument: (kind: DocumentKind, lang: Language) =>
+    call(() =>
+      client.GET("/documents/{kind}/current", { params: { path: { kind }, query: { lang } } }),
+    ),
+
+  /** The exact stored file of a document version (public), with the file name the server gives. */
+  async downloadDocumentFile(id: string): Promise<ApiResult<{ blob: Blob; filename: string }>> {
+    try {
+      const raw = await client.GET("/documents/{id}/file", {
+        params: { path: { id } },
+        parseAs: "blob",
+      });
+      if (raw.response.ok && raw.data instanceof Blob) {
+        const named = /filename="([^"\\/]+)"/.exec(
+          raw.response.headers.get("Content-Disposition") ?? "",
+        );
+        return { ok: true, data: { blob: raw.data, filename: named?.[1] ?? "document" } };
+      }
+      return settle({ error: raw.error, response: raw.response });
+    } catch {
+      return failure(0);
+    }
+  },
+
+  /** Accept the current account-use rules (#41): 201 recorded, 200 already recorded. */
+  acceptAccountRules: (documentVersionId: string, language: Language) =>
+    call(() =>
+      client.POST("/me/acceptances", {
+        body: { document_version_id: documentVersionId, language },
+      }),
+    ),
+
+  /** What the activation or renewal screen shows for one document language (#41). */
+  getOrganisationActivation: (lang: Language) =>
+    call(() => client.GET("/organisation/activation", { params: { query: { lang } } })),
+
+  activateOrganisation: (body: OrganisationActivationCreate) =>
+    call(() => client.POST("/organisation/activation", { body })),
 };

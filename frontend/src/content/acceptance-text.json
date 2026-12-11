@@ -1,0 +1,15 @@
+{
+  "_comment": "Owner-supplied regulatory wording for the acceptance screens (#41): the acceptance boxes and the legal content of the renewal messages. No agent drafts, rewords or translates these texts. Until the owner supplies the reviewed text, every value is a marked placeholder. {{version}} is replaced by the version label shown. The authority statement itself comes from the API (AUTHORITY_STATEMENT_FILE), not from this file.",
+  "en": {
+    "accountRulesBox": "[Placeholder: account-use rules acceptance box wording (en), version {{version}}, to be supplied by the owner]",
+    "accountRulesRenewal": "[Placeholder: account-use rules renewal message, legal content (en), to be supplied by the owner]",
+    "authorityBox": "[Placeholder: authority box wording (en), to be supplied by the owner]",
+    "organisationRenewal": "[Placeholder: organisation documents renewal message, legal content (en), to be supplied by the owner]"
+  },
+  "fr": {
+    "accountRulesBox": "[Placeholder: account-use rules acceptance box wording (fr), version {{version}}, to be supplied by the owner]",
+    "accountRulesRenewal": "[Placeholder: account-use rules renewal message, legal content (fr), to be supplied by the owner]",
+    "authorityBox": "[Placeholder: authority box wording (fr), to be supplied by the owner]",
+    "organisationRenewal": "[Placeholder: organisation documents renewal message, legal content (fr), to be supplied by the owner]"
+  }
+}
