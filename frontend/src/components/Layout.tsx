@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { requiredGate } from "../auth/paths";
 import { LANGUAGES, type Language, setLanguage } from "../i18n";
 import { Button, MessageBanner } from "./ui";
 
@@ -33,7 +34,10 @@ function LanguageSwitcher() {
 /** Top bar, skip link, content area and footer shared by every screen (approved layout, mock-ups #4 and #7; legal footer is #47). */
 export function Layout() {
   const { t } = useTranslation();
-  const { user, signOut, signOutFailed } = useAuth();
+  const { user: signedIn, signOut, signOutFailed } = useAuth();
+  // Before activation and before the account-use rules are accepted, the top bar has no workspace
+  // navigation (mock-ups 07-account-rules, 07-activation-documents); the screen offers sign-out.
+  const user = signedIn && requiredGate(signedIn) === null ? signedIn : null;
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);

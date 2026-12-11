@@ -1,0 +1,131 @@
+/* Account-use rules, organisation activation and renewal (#41; mock-ups 07-account-rules*,
+   07-activation-*). Only var(--isc-...) tokens. */
+.center.acceptance {
+  max-width: 720px;
+}
+.acceptance-meta {
+  margin: var(--isc-space-3) 0;
+}
+.acceptance-flag {
+  display: grid;
+  gap: var(--isc-space-2);
+  max-width: none;
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--isc-space-3);
+  min-height: var(--isc-size-target-min);
+  padding: var(--isc-space-1) 0;
+}
+.choice input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--isc-color-cobalt);
+  flex: none;
+}
+.activation .pagehead {
+  padding: var(--isc-space-6) 0 var(--isc-space-4);
+}
+.activation .pagehead .titles {
+  display: grid;
+  gap: var(--isc-space-2);
+  max-width: var(--isc-size-measure);
+}
+.sidecol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--isc-space-7);
+  align-items: start;
+}
+.sidecol aside {
+  background: var(--isc-color-paper-margin);
+  padding: var(--isc-space-4);
+  display: grid;
+  gap: var(--isc-space-3);
+  font-size: var(--isc-font-size-sm);
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: st;
+}
+.steps > li {
+  border-top: var(--isc-border-section-rule) solid var(--isc-color-ink);
+  padding: var(--isc-space-3) 0 var(--isc-space-6);
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 0 var(--isc-space-4);
+}
+.steps > li::before {
+  counter-increment: st;
+  content: counter(st);
+  font-family: var(--isc-font-family-serif);
+  font-size: var(--isc-font-size-h2);
+  font-weight: var(--isc-font-weight-semibold);
+  line-height: 1.2;
+}
+.steps > li > div {
+  display: grid;
+  gap: var(--isc-space-4);
+  min-width: 0;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--isc-space-4) var(--isc-space-5);
+}
+.doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--isc-border-hairline) solid var(--isc-color-ink);
+}
+.doc-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--isc-space-2) var(--isc-space-4);
+  padding: var(--isc-space-2) 0;
+  border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
+}
+.doc-list li .t {
+  flex: 1 1 240px;
+}
+.authority {
+  border: var(--isc-border-hairline) solid var(--isc-color-border-control);
+  padding: var(--isc-space-3) var(--isc-space-4);
+  display: grid;
+  gap: var(--isc-space-3);
+  background: var(--isc-color-field);
+}
+.authority.err {
+  border: var(--isc-border-error) solid var(--isc-status-error-border);
+}
+.authority .statement {
+  font-size: var(--isc-font-size-sm);
+  white-space: pre-line;
+}
+.acceptance-record {
+  max-width: 720px;
+  border-top: var(--isc-border-section-rule) solid var(--isc-color-ink);
+  padding-top: var(--isc-space-3);
+  margin-top: var(--isc-space-6);
+  display: grid;
+  gap: var(--isc-space-4);
+}
+.acceptance-record ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 720px) {
+  .sidecol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps > li {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+}

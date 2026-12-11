@@ -1,9 +1,20 @@
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { useAuth } from "./auth/AuthContext";
-import { homePath, LOGIN_PATH, loginUrl } from "./auth/paths";
+import {
+  ACCOUNT_RULES_PATH,
+  ACTIVATION_PATH,
+  gateUrl,
+  homePath,
+  LOGIN_PATH,
+  loginUrl,
+  requiredGate,
+  safeNext,
+} from "./auth/paths";
 import { Layout } from "./components/Layout";
 import { LoadingIndicator } from "./components/ui";
+import { AccountRulesPage } from "./pages/AccountRulesPage";
+import { ActivationPage } from "./pages/ActivationPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DemoCardPanel, DemoComparisonPage, DemoLandingPage, DemoShell } from "./pages/DemoPages";
 import { IdentityChatPage } from "./pages/IdentityChatPage";
@@ -14,7 +25,11 @@ import { RunPage } from "./pages/RunPage";
 import { NotFoundPage, Placeholder } from "./pages/Simple";
 import { SupplierCardPage, WorkspaceShell } from "./pages/SupplierCardPanel";
 
-/** Protected routes: nothing is rendered for a signed-out user, who is sent to login and back. */
+/**
+ * Protected routes: nothing is rendered for a signed-out user, who is sent to login and back. A
+ * member who must first activate the organisation, renew its acceptance or accept the account-use
+ * rules (#41) is sent to that screen, and reaches the page asked for afterwards.
+ */
 function RequireAuth() {
   const { user, status, signedOutOnPurpose } = useAuth();
   const location = useLocation();
@@ -24,6 +39,16 @@ function RequireAuth() {
       ? LOGIN_PATH
       : loginUrl(`${location.pathname}${location.search}`);
     return <Navigate to={target} replace />;
+  }
+  const gate = requiredGate(user);
+  if (gate && location.pathname !== gate) {
+    const onGate =
+      location.pathname === ACTIVATION_PATH || location.pathname === ACCOUNT_RULES_PATH;
+    // From one gate to the next (activation, then the rules), the page asked for is carried over.
+    const target = onGate
+      ? (safeNext(new URLSearchParams(location.search).get("next")) ?? "/")
+      : `${location.pathname}${location.search}`;
+    return <Navigate to={gateUrl(gate, target)} replace />;
   }
   return <Outlet />;
 }
@@ -56,6 +81,8 @@ export function App() {
         <Route path="/demo/compare" element={<DemoComparisonPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Home />} />
+          <Route path={ACTIVATION_PATH} element={<ActivationPage />} />
+          <Route path={ACCOUNT_RULES_PATH} element={<AccountRulesPage />} />
           {/* Placeholders: #38 comparison, #48 admin. */}
           <Route element={<WorkspaceShell />}>
             <Route path="/workspace" element={null} />
