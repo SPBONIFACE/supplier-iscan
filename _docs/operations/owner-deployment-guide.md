@@ -207,11 +207,11 @@ printf '%s' "$VALUE" | gcloud secrets create "iscan-$ENVNAME-$SECRET" --data-fil
 ```
 
 The private content files (the profile definition, prompt set, country table, price table, provider
-configuration, PDF disclaimer) are stored the same way from a file on your own computer, never from the
+configuration, PDF disclaimer, authority statement of the organisation activation) are stored the same way from a file on your own computer, never from the
 repository: in Cloud Shell, **three-dot menu, Upload**, then
 `gcloud secrets create iscan-dev-profile-definition --data-file=profile.json` and delete the uploaded file with
 `rm profile.json`. Secret names: `provider-config`, `price-table`, `profile-definition`, `prompt-set`,
-`country-table`, `pdf-disclaimer` (with the `iscan-dev-` or `iscan-prod-` prefix). They are mounted into the
+`country-table`, `pdf-disclaimer`, `authority-statement` (with the `iscan-dev-` or `iscan-prod-` prefix). They are mounted into the
 application when the deployment runs; none is ever in an image.
 
 To change a value later: `printf '%s' "$VALUE" | gcloud secrets versions add NAME --data-file=-`, then redeploy

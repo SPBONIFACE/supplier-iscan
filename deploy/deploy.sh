@@ -188,7 +188,8 @@ deploy)
   worker_extra="$extra"
   cp "$work/app.yaml" "$work/worker.yaml"
   for pair in PROVIDER_CONFIG_FILE:provider-config PRICE_TABLE_FILE:price-table PROFILE_DEFINITION_FILE:profile-definition \
-    PROMPT_SET_FILE:prompt-set COUNTRY_TABLE_FILE:country-table PDF_DISCLAIMER_FILE:pdf-disclaimer; do
+    PROMPT_SET_FILE:prompt-set COUNTRY_TABLE_FILE:country-table PDF_DISCLAIMER_FILE:pdf-disclaimer \
+    AUTHORITY_STATEMENT_FILE:authority-statement; do
     if secret_exists "${pair#*:}"; then
       mount="/secrets/${pair#*:}/content.json"
       extra="$extra,$mount=iscan-$env_name-${pair#*:}:latest"

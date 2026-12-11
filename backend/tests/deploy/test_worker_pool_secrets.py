@@ -55,12 +55,15 @@ def _run_secret_loop(tmp_path: Path) -> tuple[str, str]:
 def test_the_worker_gets_each_content_secret_as_an_environment_variable(tmp_path: Path) -> None:
     """The worker reads its content from <NAME>_CONTENT (app/config.py), never from a mount."""
     worker, api = _run_secret_loop(tmp_path)
+    api_settings = (tmp_path / "app.yaml").read_text(encoding="utf-8")
 
     names = ["PROVIDER_CONFIG", "PRICE_TABLE", "PROFILE_DEFINITION", "PROMPT_SET"]
-    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER"]
+    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER", "AUTHORITY_STATEMENT"]
     for name in names:
         secret = name.lower().replace("_", "-")
         assert f",{name}_CONTENT=iscan-dev-{secret}:latest" in worker
+        assert f",/secrets/{secret}/content.json=iscan-dev-{secret}:latest" in api
+        assert f'{name}_FILE: "/secrets/{secret}/content.json"' in api_settings
     assert "/secrets/" not in worker
     assert "/secrets/provider-config/content.json=iscan-dev-provider-config:latest" in api
     assert "_CONTENT=" not in api
