@@ -11,7 +11,9 @@ export const member: CurrentUser = {
   email: "marie@example.org",
   role: "member",
   organisation_id: "22222222-2222-4222-8222-222222222222",
+  organisation_acceptance_required: null,
   account_rules_acceptance_required: false,
+  account_rules_renewal: false,
 };
 export const admin: CurrentUser = { ...member, email: "root@example.org", role: "admin" };
 
