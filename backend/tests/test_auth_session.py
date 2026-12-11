@@ -36,7 +36,9 @@ def test_me_returns_the_current_user(client: TestClient, engine: Engine) -> None
         "email": user.email,
         "role": "admin",
         "organisation_id": str(user.organisation_id),
+        "organisation_acceptance_required": None,
         "account_rules_acceptance_required": False,
+        "account_rules_renewal": False,
     }
 
 

@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * Return the signed-in user
-         * @description Never refused for account-use rules: it says, in `account_rules_acceptance_required`, whether the signed-in member must accept the current account-use rules before using the workspace.
+         * @description Never refused for account-use rules or the organisation's state: it says, in `organisation_acceptance_required`, whether the organisation must be activated or must renew its acceptance first, and, in `account_rules_acceptance_required`, whether the signed-in member must accept the current account-use rules before using the workspace.
          */
         get: operations["getCurrentUser"];
         put?: never;
@@ -118,6 +118,30 @@ export interface paths {
         get: operations["getOwnOrganisation"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisation/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the activation or renewal screen shows, for one document language
+         * @description The organisation of the session (there is no organisation id to pass). Lists the current `terms` and `data_processing` versions in the requested language (a document not published in it is listed with `document` null and `complete` is false; another language's version is never given instead), the authority statement in that language, and, on a renewal, the legal entity recorded earlier and the documents that changed. Reachable while the organisation is not active and before the account-use rules are accepted. On a self-hosted instance, where organisations are active from creation, it answers 409.
+         */
+        get: operations["getOrganisationActivation"];
+        put?: never;
+        /**
+         * Accept the organisation documents and activate the organisation (or renew)
+         * @description Records one `Acceptance` of kind `organisation` for the organisation of the session: the acceptor, the legal entity, the authority statement shown (in `language`, from the instance's content file), the exact document versions, the language and the time. Then sets the organisation `active`. From `pending_activation`, it starts the access period: `access_ends_at` becomes the activation time plus the organisation's configured access period (`access_period_days`; null means no end). From `acceptance_renewal_required`, the access period is unchanged. Earlier acceptances stay recorded and readable. The first activation is for the organisation's representative only: the user whose email is on the organisation's earliest invitation that is neither revoked nor expired unused (a used invitation counts); any other member gets 403 `NotOrganisationRepresentative` (owner decision, 11 Dec 2026). A renewal may be confirmed by any member. A missing or empty legal name or country, an unknown country, or `authority_confirmed` false answers 422. Version ids that are not exactly the current `terms` and `data_processing` versions in `language`, or a language in which one of them is not published, answer 409 with the current ids. An organisation already active answers 409; two confirmations at the same moment record one acceptance (the second answers 409). On a self-hosted instance it answers 409. No organisation id is accepted from the client: a member only ever activates their own organisation.
+         */
+        post: operations["activateOrganisation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -720,7 +744,7 @@ export interface paths {
         put?: never;
         /**
          * Accept the current account-use rules
-         * @description Records an `Acceptance` of kind `account_rules` for the signed-in user and their organisation, against the exact version accepted, with the chosen language and the time. Never refused for account-use rules (it is how a member gets past them). Only the current `account_rules` version in the chosen language can be accepted: an earlier version, a version of another kind or language, or an unknown id answers 409 with the id of the current version in that language (null when none is published in it). Accepting a version already accepted creates nothing and answers 200 with the existing record, so that two submissions at the same moment leave exactly one record.
+         * @description Records an `Acceptance` of kind `account_rules` for the signed-in user and their organisation, against the exact version accepted, with the chosen language and the time. Never refused for account-use rules (it is how a member gets past them), but refused, on a hosted instance, while the organisation is not active: the account-use rules come only after activation. Only the current `account_rules` version in the chosen language can be accepted: an earlier version, a version of another kind or language, or an unknown id answers 409 with the id of the current version in that language (null when none is published in it). Accepting a version already accepted creates nothing and answers 200 with the existing record, so that two submissions at the same moment leave exactly one record.
          */
         post: operations["acceptAccountRules"];
         delete?: never;
@@ -760,7 +784,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a document version
-         * @description Administrator only. Stores the uploaded file unchanged in the database, apart from the version row and in the same transaction, with its SHA-256 `content_hash` and `published_at`. A stored file is never overwritten, and there is no operation to edit or delete a version: a correction is a new version. An existing kind + language + version answers 409. An unknown kind or language, a missing field, an empty file, a repeated field, more than 10 parts, or part headers above 8 KiB answer 422; a file larger than the configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When the database is unavailable, nothing is published and the answer is 503. Publishing a new `account_rules` version flagged `material` asks every member to accept it again.
+         * @description Administrator only. Stores the uploaded file unchanged in the database, apart from the version row and in the same transaction, with its SHA-256 `content_hash` and `published_at`. A stored file is never overwritten, and there is no operation to edit or delete a version: a correction is a new version. An existing kind + language + version answers 409. An unknown kind or language, a missing field, an empty file, a repeated field, more than 10 parts, or part headers above 8 KiB answer 422; a file larger than the configured maximum (`DOCUMENT_MAX_MEGABYTES`) answers 413. When the database is unavailable, nothing is published and the answer is 503. Publishing a new `account_rules` version flagged `material` asks every member to accept it again. Publishing a new `terms` or `data_processing` version flagged `material` puts every active organisation whose latest acceptance is in that language in the status `acceptance_renewal_required`, in the same transaction; a version not flagged `material` changes no status.
          */
         post: operations["publishDocumentVersion"];
         delete?: never;
@@ -781,6 +805,26 @@ export interface paths {
          * @description Administrator only. Newest first. An unknown organisation answers 404.
          */
         get: operations["listOrganisationAcceptances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organisations/{id}/acceptance-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the accepted package of an organisation
+         * @description Administrator only. One ZIP archive (built with the Python standard library) for the organisation's latest `organisation` acceptance: the exact accepted document files, each identical to the stored one (its SHA-256 equals the version's `content_hash`), and `acceptance.json` with the recorded acceptance fields (acceptor, organisation, legal entity, authority statement, document versions, language, time) and, per document, its kind, language, version, `content_hash` and the file's path in the archive. The app does not send it: the administrator does. An organisation that has never been activated (or a self-hosted one) answers 409; an unknown organisation 404. A stored file that is missing or does not match its `content_hash` is never packaged: the answer is 503.
+         */
+        get: operations["getOrganisationAcceptancePackage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1208,6 +1252,14 @@ export interface components {
             /** @enum {string} */
             reason: "account_rules_not_accepted";
         };
+        OrganisationAcceptanceRequired: {
+            detail: string;
+            /**
+             * @description `organisation_not_activated`: the organisation is `pending_activation`. `organisation_acceptance_renewal_required`: it is `acceptance_renewal_required`.
+             * @enum {string}
+             */
+            reason: "organisation_not_activated" | "organisation_acceptance_renewal_required";
+        };
         /** @enum {string} */
         DocumentKind: "terms" | "data_processing" | "account_rules" | "privacy_notice" | "legal_notices";
         DocumentVersionUpload: {
@@ -1263,6 +1315,10 @@ export interface components {
              * @description The user who accepted.
              */
             user_id: string;
+            /** @description Kind `organisation`: the legal entity the representative identified. Null for kind `account_rules`. */
+            legal_entity: components["schemas"]["LegalEntity"] | null;
+            /** @description Kind `organisation`: the authority statement shown to the representative, exactly as shown. Null for kind `account_rules`. */
+            authority_statement: string | null;
             /** @description The exact document versions accepted. */
             document_version_ids: string[];
             language: components["schemas"]["Language"];
@@ -1279,6 +1335,86 @@ export interface components {
              * @description The current `account_rules` version in the chosen language; null when none.
              */
             current_document_version_id: string | null;
+        };
+        NotOrganisationRepresentative: {
+            detail: string;
+            /** @enum {string} */
+            reason: "not_organisation_representative";
+        };
+        /**
+         * @description The documents an organisation accepts at activation (owner decision, 27 Oct 2026).
+         * @enum {string}
+         */
+        OrganisationDocumentKind: "terms" | "data_processing";
+        LegalEntity: {
+            /** @description Required; surrounding spaces are removed. */
+            legal_name: string;
+            /** @description ISO 3166-1 alpha-2 code, upper-case. Required. */
+            country: string;
+            /** @description The registration identifier (optional; null when not given). */
+            registration_id: string | null;
+        };
+        LegalEntityInput: {
+            legal_name: string;
+            /** @description ISO 3166-1 alpha-2 code (a known country). */
+            country: string;
+            /** @description Optional. Empty or absent means not given. */
+            registration_id?: string | null;
+        };
+        OrganisationDocument: {
+            kind: components["schemas"]["OrganisationDocumentKind"];
+            /** @description The current version in the requested language; null when none is published. */
+            document: components["schemas"]["DocumentVersion"] | null;
+        };
+        ChangedDocument: {
+            kind: components["schemas"]["OrganisationDocumentKind"];
+            /** @description The version accepted earlier. */
+            accepted: components["schemas"]["DocumentVersion"];
+            /** @description The current version in the language of the earlier acceptance (it is newer and flagged `material`, or followed one that is). */
+            current: components["schemas"]["DocumentVersion"];
+        };
+        /** @description Why the organisation must accept again. */
+        ActivationRenewal: {
+            /**
+             * Format: date-time
+             * @description When the earlier acceptance was recorded.
+             */
+            accepted_at: string;
+            /** @description The language of the earlier acceptance. */
+            language: components["schemas"]["Language"];
+            /** @description The documents for which a version flagged `material` was published, in the language of the earlier acceptance, after the version accepted. */
+            changed: components["schemas"]["ChangedDocument"][];
+        };
+        /** @description What the activation (or renewal) screen shows for one document language. */
+        OrganisationActivation: {
+            /** @enum {string} */
+            status: "pending_activation" | "active" | "acceptance_renewal_required";
+            /** @description Whether the signed-in user may confirm now: while `pending_activation`, true only for the organisation's representative (the user named by its earliest invitation that is neither revoked nor expired unused); while `acceptance_renewal_required`, true for every member; false while `active`. It does not depend on `complete`. */
+            can_confirm: boolean;
+            language: components["schemas"]["Language"];
+            /** @description One entry per organisation document (`terms`, then `data_processing`). */
+            documents: components["schemas"]["OrganisationDocument"][];
+            /** @description True when every organisation document is published in this language. When false, the organisation cannot be activated in this language. */
+            complete: boolean;
+            /** @description The statement the representative confirms by ticking the box, in this language, read from the instance's content file (owner-supplied text; a marked placeholder until then). The client shows it as returned and never rewords it; the acceptance records it. */
+            authority_statement: string;
+            /** @description The legal entity recorded at the organisation's latest acceptance, to prefill a renewal. Null before the first activation. */
+            legal_entity: components["schemas"]["LegalEntity"] | null;
+            /** @description Set when the status is `acceptance_renewal_required`; null otherwise. */
+            renewal: components["schemas"]["ActivationRenewal"] | null;
+        };
+        OrganisationActivationCreate: {
+            legal_entity: components["schemas"]["LegalEntityInput"];
+            language: components["schemas"]["Language"];
+            /** @description The versions shown and downloaded: exactly the current `terms` and `data_processing` versions in `language`, in any order. */
+            document_version_ids: string[];
+            /** @description The authority box, ticked. False answers 422. */
+            authority_confirmed: boolean;
+        };
+        ActivationConflict: {
+            detail: string;
+            /** @description The current organisation documents in the chosen language (`terms`, then `data_processing`); a document not published in that language is left out. Empty when the conflict is not about the versions (the organisation is already active, or the instance is self-hosted). */
+            current_document_version_ids: string[];
         };
         ProfileField: {
             id: string;
@@ -1756,8 +1892,15 @@ export interface components {
             role: "admin" | "member";
             /** Format: uuid */
             organisation_id: string;
-            /** @description True when this member must accept the current account-use rules before using the workspace (none accepted yet, or a newer version flagged `material` was published in the language they accepted). Always false for an administrator, and while no `account_rules` version is published. */
+            /** @description True when this member must accept the current account-use rules before using the workspace (none accepted yet, or a newer version flagged `material` was published in the language they accepted). Always false for an administrator, and while no `account_rules` version is published. It is checked only once `organisation_acceptance_required` is null. */
             account_rules_acceptance_required: boolean;
+            /** @description True when `account_rules_acceptance_required` is true and this member accepted an earlier version of the account-use rules (the screen then says that a new version replaces the one accepted earlier). */
+            account_rules_renewal: boolean;
+            /**
+             * @description Hosted instance, for a member: `activation` while the organisation is `pending_activation` (the member is sent to the activation screen), `renewal` while it is `acceptance_renewal_required` (the renewal screen). Null when the organisation is active, for an administrator, and always on a self-hosted instance.
+             * @enum {string|null}
+             */
+            organisation_acceptance_required: "activation" | "renewal" | null;
         };
         /** @description The header of a demo profile, as `Run` shows a finished run but with no usage, cost, user, organisation or run id. `id` is the id of the `DemoProfile` record. */
         DemoRun: {
@@ -1849,7 +1992,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @enum {string} */
+            /**
+             * @description `pending_activation` until a representative accepts the organisation documents (hosted instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or `data_processing` version flagged `material` until the organisation accepts again.
+             * @enum {string}
+             */
             status: "pending_activation" | "active" | "acceptance_renewal_required";
             seat_limit: number | null;
             profile_quota: number | null;
@@ -2039,7 +2185,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Hosted instance only: the signed-in user is an administrator, and profile content (supplier names, facts and quotes, assessments and recommendations, notes, the card, the comparison, identity sessions) is visible to the members of the organisation only. Answered before the resource is looked up, so it says nothing about whether the resource exists. A self-hosted instance never answers it (its local administrator is a member of the default organisation). For a member, the same status answers `AccountRulesNotAccepted` (reason `account_rules_not_accepted`) when they have not accepted the current account-use rules. */
+        /** @description Hosted instance only: the signed-in user is an administrator, and profile content (supplier names, facts and quotes, assessments and recommendations, notes, the card, the comparison, identity sessions) is visible to the members of the organisation only. Answered before the resource is looked up, so it says nothing about whether the resource exists. A self-hosted instance never answers it (its local administrator is a member of the default organisation). For a member, the same status answers `AccountRulesNotAccepted` (reason `account_rules_not_accepted`) when they have not accepted the current account-use rules, and, before that, `OrganisationAcceptanceRequired` when their organisation is not active. */
         MembersOnly: {
             headers: {
                 [name: string]: unknown;
@@ -2051,22 +2197,16 @@ export interface components {
                  *       "reason": "members_only"
                  *     }
                  */
-                "application/json": components["schemas"]["MembersOnly"] | components["schemas"]["AccountRulesNotAccepted"];
+                "application/json": components["schemas"]["MembersOnly"] | components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
             };
         };
-        /** @description The signed-in member has not accepted the account-use rules that apply to them (none accepted yet, or a newer version flagged `material` was published since). Answered right after the session check, before the resource is looked up. Administrators never get it. */
-        AccountRulesNotAccepted: {
+        /** @description The signed-in member may not use the workspace yet. Answered right after the session check, before the resource is looked up, in this order. On a hosted instance, their organisation is not active: `OrganisationAcceptanceRequired`, reason `organisation_not_activated` (status `pending_activation`) or `organisation_acceptance_renewal_required` (status `acceptance_renewal_required`). Then, they have not accepted the account-use rules that apply to them (none accepted yet, or a newer version flagged `material` was published since): `AccountRulesNotAccepted`, reason `account_rules_not_accepted`. Administrators never get either. */
+        MemberAccessRefused: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                /**
-                 * @example {
-                 *       "detail": "Accept the account-use rules to continue.",
-                 *       "reason": "account_rules_not_accepted"
-                 *     }
-                 */
-                "application/json": components["schemas"]["AccountRulesNotAccepted"];
+                "application/json": components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
             };
         };
         /** @description Signed in, but this operation is for administrators only. */
@@ -2318,7 +2458,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2342,7 +2482,99 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrganisationActivation: {
+        parameters: {
+            query: {
+                /** @description The document language chosen by the representative. */
+                lang: components["schemas"]["Language"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The documents and statement for this language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationActivation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The instance is self-hosted, where there is no activation. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "Organisations on this instance need no activation.",
+                     *       "current_document_version_ids": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ActivationConflict"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    activateOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganisationActivationCreate"];
+            };
+        };
+        responses: {
+            /** @description The acceptance was recorded and the organisation is active. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Acceptance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description First activation only: the signed-in user is not the organisation's representative. Nothing is recorded. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "Only your organisation's representative can activate it.",
+                     *       "reason": "not_organisation_representative"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NotOrganisationRepresentative"];
+                };
+            };
+            /** @description The versions are not the current set in this language (`current_document_version_ids` lists it), the organisation is already active, or the instance is self-hosted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivationConflict"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2368,7 +2600,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2394,7 +2626,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2594,7 +2826,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2621,13 +2853,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The run is refused, with the reason (#29): the profile quota is used, access has ended, the organisation is not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
+            /** @description The run is refused, with the reason (#29): the profile quota is used, access has ended, the organisation is not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first, and before that, on a hosted instance, a member of an organisation that is not active with `OrganisationAcceptanceRequired`. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2657,7 +2889,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2711,7 +2943,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2853,13 +3085,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
+            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first (and, before that, with `OrganisationAcceptanceRequired` when the organisation is not active). */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -2930,13 +3162,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
+            /** @description The monthly spend cap of the instance is reached (reason `spend_cap_reached`). On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first (and, before that, with `OrganisationAcceptanceRequired` when the organisation is not active). */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -3078,7 +3310,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             404: components["responses"]["NotFound"];
             /** @description The run has already finished. */
             409: {
@@ -3114,13 +3346,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Access ended, not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first. */
+            /** @description Access ended, not activated, or the monthly spend cap is reached. On a hosted instance, an administrator is refused with reason `members_only` ("Profile content is visible to the members of the organisation only"): the administrator tests from a member account. A member who has not accepted the current account-use rules is refused with `AccountRulesNotAccepted` first (and, before that, with `OrganisationAcceptanceRequired` when the organisation is not active). */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"];
+                    "application/json": components["schemas"]["RunRefused"] | components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -3311,7 +3543,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -3347,6 +3579,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /** @description Hosted instance: the member's organisation is not active (reason `organisation_not_activated` or `organisation_acceptance_renewal_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationAcceptanceRequired"];
+                };
+            };
             /** @description The version is not the current account-use rules in the chosen language. */
             409: {
                 headers: {
@@ -3388,7 +3629,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["AccountRulesNotAccepted"];
+            403: components["responses"]["MemberAccessRefused"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -3481,6 +3722,49 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrganisationAcceptancePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="acceptance-package-<acceptance id>.zip"`. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The organisation has no recorded organisation acceptance yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "This organisation has not been activated yet."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };

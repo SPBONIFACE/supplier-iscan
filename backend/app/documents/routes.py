@@ -13,6 +13,7 @@ saved or neither is.
 
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
 from urllib.parse import quote
@@ -25,6 +26,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.activation.service import (
+    ORGANISATION_DOCUMENTS,
+    lock_organisation_documents,
+    require_renewal,
+)
 from app.auth.access import PUBLIC
 from app.auth.dependencies import AdministratorPrincipal, Principal, require_administrator
 from app.db import DbSession, utc_now
@@ -264,12 +270,20 @@ def _publish(
         media_type=upload.media_type,
         published_at=utc_now(),
     )
+    organisation_document = kind in ORGANISATION_DOCUMENTS
+    renewals: Sequence[uuid.UUID] = ()
     # One transaction: the version and its bytes are saved together or not at all, and nothing
-    # already stored is touched (stored contents are never updated or deleted).
+    # already stored is touched (stored contents are never updated or deleted). A material
+    # organisation document asks, in the same transaction, every organisation that accepted an
+    # earlier version in this language to accept again (#41).
     try:
+        if organisation_document:
+            lock_organisation_documents(db)  # one after the other with activations
         db.add(version)
         db.flush()  # the version row first: its content refers to it
         db.add(DocumentContent(document_version_id=version_id, content=upload.content))
+        if organisation_document and material:
+            renewals = require_renewal(db, language)
         db.commit()
     except IntegrityError:
         # The same kind, language and version published at the same moment by another request.
@@ -285,4 +299,6 @@ def _publish(
         language,
         material,
     )
+    if renewals:
+        logger.info("%d organisations must accept their documents again", len(renewals))
     return version_out(version, current=True)

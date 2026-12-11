@@ -12,6 +12,9 @@ from sqlalchemy.exc import OperationalError
 
 from app.acceptances.routes import admin_router as admin_acceptances_router
 from app.acceptances.routes import router as acceptances_router
+from app.activation.routes import admin_router as admin_activation_router
+from app.activation.routes import router as activation_router
+from app.activation.statement import load_authority_statements
 from app.assessment.routes import router as assessment_router
 from app.auth.access import PUBLIC
 from app.auth.bootstrap import prepare_database
@@ -104,6 +107,15 @@ def load_countries(settings: Settings) -> CountryTable:
         raise
 
 
+def load_statements(settings: Settings) -> dict[str, str]:
+    """The authority statement (#41). An invalid or missing file stops startup, naming it."""
+    try:
+        return load_authority_statements(settings)
+    except ConfigurationError as error:
+        logger.error("Startup stopped: %s", error)
+        raise
+
+
 def create_app(
     settings: Settings | None = None,
     database_check: DatabaseCheck | None = None,
@@ -124,6 +136,7 @@ def create_app(
     profile_definition = profile_definition or load_definition(settings)
     prompt_set = prompt_set or load_prompts(settings)
     country_table = country_table or load_countries(settings)
+    statements = load_statements(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
@@ -167,6 +180,7 @@ def create_app(
     app.state.profile_definition = profile_definition
     app.state.prompt_set = prompt_set
     app.state.country_table = country_table
+    app.state.authority_statements = statements
     app.state.settings = settings
     # Registries, outbound HTTP and their event loop, built on first use (app.identity.routes).
     app.state.identity_services = None
@@ -208,6 +222,7 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(organisation_router)
+    app.include_router(activation_router)
     app.include_router(profile_router)
     app.include_router(identity_router)
     app.include_router(runs_router)
@@ -222,6 +237,7 @@ def create_app(
     app.include_router(admin_suppression_router)
     app.include_router(admin_documents_router)
     app.include_router(admin_acceptances_router)
+    app.include_router(admin_activation_router)
     app.include_router(documents_router)
     app.include_router(acceptances_router)
     app.include_router(invitations_router)

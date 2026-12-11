@@ -46,3 +46,10 @@ def account_rules_acceptance_required(db: Session, user_id: uuid.UUID, role: str
     )
     published = exists().where(DocumentVersion.kind == ACCOUNT_RULES)
     return bool(db.scalar(select(and_(published, ~still_valid))))
+
+
+def account_rules_accepted_before(db: Session, user_id: uuid.UUID) -> bool:
+    """True when the user has accepted some version of the account-use rules: when they must
+    accept again, the screen says that a new version replaces the one accepted earlier."""
+    accepted = exists().where(Acceptance.user_id == user_id, Acceptance.kind == ACCOUNT_RULES)
+    return bool(db.scalar(select(accepted)))

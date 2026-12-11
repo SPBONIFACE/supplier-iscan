@@ -48,6 +48,11 @@ def normalise_code(value: str | None) -> str | None:
     return text.upper() if len(text) == 2 and text.isascii() and text.isalpha() else None
 
 
+def is_country_code(code: str) -> bool:
+    """True for a code of the table (any case)."""
+    return code.strip().upper() in _table()
+
+
 def country_name(code: str | None, lang: Lang = "en") -> str | None:
     """The full name for a code in `lang`; an unknown code is returned as it is."""
     if not code:

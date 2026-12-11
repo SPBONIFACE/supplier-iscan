@@ -101,7 +101,7 @@ Set per environment in `deploy/env/*.yaml` (non-secret) and from GitHub environm
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `TELEMETRY_EXPORT_TIMEOUT_SECONDS`, `DATABASE_STATEMENT_TIMEOUT_SECONDS` | yaml | telemetry and database timeouts |
 | `RUN_LEASE_SECONDS`, `WORKER_POLL_SECONDS` | yaml | job queue |
 | `WORKER_JOB_NAME` | computed (API only) | `projects/<project>/locations/<region>/jobs/iscan-worker-<env>`: the job the API starts when it queues work (#200). Unset: nothing is started |
-| `PROVIDER_CONFIG_FILE`, `PRICE_TABLE_FILE`, `PROFILE_DEFINITION_FILE`, `PROMPT_SET_FILE`, `COUNTRY_TABLE_FILE`, `PDF_DISCLAIMER_FILE` | computed | paths of files mounted from Secret Manager at run time, when the secret exists (`/secrets/<name>/content.json`) |
+| `PROVIDER_CONFIG_FILE`, `PRICE_TABLE_FILE`, `PROFILE_DEFINITION_FILE`, `PROMPT_SET_FILE`, `COUNTRY_TABLE_FILE`, `PDF_DISCLAIMER_FILE`, `AUTHORITY_STATEMENT_FILE` | computed | paths of files mounted from Secret Manager at run time, when the secret exists (`/secrets/<name>/content.json`) |
 | `API_UPSTREAM_URL` | computed (frontend) | address of the API service; the frontend's nginx forwards `/api/` to it (below) |
 
 Not set (defaults apply): `INVITATION_VALIDITY_HOURS` (72), `PASSWORD_MIN_LENGTH` (12), `MONTHLY_SPEND_CAP_EUR` in
@@ -112,7 +112,7 @@ cap).
 Secrets, by name, in Secret Manager as `iscan-<env>-<name>`: `database-url`, `admin-email`, `admin-password`
 (required), `anthropic-api-key`, `gemini-api-key`, `openai-api-key`, `mistral-api-key`, `perplexity-api-key`
 (each passed on when it exists), and the file secrets `provider-config`, `price-table`, `profile-definition`,
-`prompt-set`, `country-table`, `pdf-disclaimer`.
+`prompt-set`, `country-table`, `pdf-disclaimer`, `authority-statement`.
 
 ## One address: the frontend forwards `/api/` to the API
 

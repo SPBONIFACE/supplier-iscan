@@ -27,8 +27,15 @@ from tests.support import BASE_URL, make_client
 from tests.test_route_access import access_of, routes_of
 
 REFUSED = {"detail": ACCOUNT_RULES_NOT_ACCEPTED, "reason": ACCOUNT_RULES_NOT_ACCEPTED_REASON}
-# The member endpoints reachable before accepting (criterion), besides the public documents.
-EXEMPT = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/me/acceptances")}
+# The member endpoints reachable before accepting (criterion), besides the public documents; the
+# activation endpoints come before the rules (#41 part 2, criterion "Pending state").
+EXEMPT = {
+    ("GET", "/auth/me"),
+    ("POST", "/auth/logout"),
+    ("POST", "/me/acceptances"),
+    ("GET", "/organisation/activation"),
+    ("POST", "/organisation/activation"),
+}
 
 
 def member_routes(client: TestClient) -> Iterator[tuple[str, str]]:

@@ -20,7 +20,7 @@ def _private_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_each_content_setting_becomes_a_private_file(tmp_path: Path) -> None:
     names = ["PROVIDER_CONFIG", "PRICE_TABLE", "PROFILE_DEFINITION", "PROMPT_SET"]
-    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER"]
+    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER", "AUTHORITY_STATEMENT"]
     settings = load_settings({f"{name}_CONTENT": f"{CONTENT} " + name for name in names})
 
     paths = [
@@ -30,6 +30,7 @@ def test_each_content_setting_becomes_a_private_file(tmp_path: Path) -> None:
         settings.prompt_set_file,
         settings.country_table_file,
         settings.pdf_disclaimer_file,
+        settings.authority_statement_file,
     ]
     for name, path in zip(names, paths, strict=True):
         assert path is not None
