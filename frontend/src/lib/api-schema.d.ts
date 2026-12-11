@@ -139,7 +139,7 @@ export interface paths {
         put?: never;
         /**
          * Accept the organisation documents and activate the organisation (or renew)
-         * @description Records one `Acceptance` of kind `organisation` for the organisation of the session: the acceptor, the legal entity, the authority statement shown (in `language`, from the instance's content file), the exact document versions, the language and the time. Then sets the organisation `active`. From `pending_activation`, it starts the access period: `access_ends_at` becomes the activation time plus the organisation's configured access period (`access_period_days`; null means no end). From `acceptance_renewal_required`, the access period is unchanged. Earlier acceptances stay recorded and readable. A missing or empty legal name or country, an unknown country, or `authority_confirmed` false answers 422. Version ids that are not exactly the current `terms` and `data_processing` versions in `language`, or a language in which one of them is not published, answer 409 with the current ids. An organisation already active answers 409; two confirmations at the same moment record one acceptance (the second answers 409). On a self-hosted instance it answers 409. No organisation id is accepted from the client: a member only ever activates their own organisation.
+         * @description Records one `Acceptance` of kind `organisation` for the organisation of the session: the acceptor, the legal entity, the authority statement shown (in `language`, from the instance's content file), the exact document versions, the language and the time. Then sets the organisation `active`. From `pending_activation`, it starts the access period: `access_ends_at` becomes the activation time plus the organisation's configured access period (`access_period_days`; null means no end). From `acceptance_renewal_required`, the access period is unchanged. Earlier acceptances stay recorded and readable. The first activation is for the organisation's representative only: the user whose email is on the organisation's earliest invitation that is neither revoked nor expired unused (a used invitation counts); any other member gets 403 `NotOrganisationRepresentative` (owner decision, 11 Dec 2026). A renewal may be confirmed by any member. A missing or empty legal name or country, an unknown country, or `authority_confirmed` false answers 422. Version ids that are not exactly the current `terms` and `data_processing` versions in `language`, or a language in which one of them is not published, answer 409 with the current ids. An organisation already active answers 409; two confirmations at the same moment record one acceptance (the second answers 409). On a self-hosted instance it answers 409. No organisation id is accepted from the client: a member only ever activates their own organisation.
          */
         post: operations["activateOrganisation"];
         delete?: never;
@@ -1336,6 +1336,11 @@ export interface components {
              */
             current_document_version_id: string | null;
         };
+        NotOrganisationRepresentative: {
+            detail: string;
+            /** @enum {string} */
+            reason: "not_organisation_representative";
+        };
         /**
          * @description The documents an organisation accepts at activation (owner decision, 27 Oct 2026).
          * @enum {string}
@@ -1384,6 +1389,8 @@ export interface components {
         OrganisationActivation: {
             /** @enum {string} */
             status: "pending_activation" | "active" | "acceptance_renewal_required";
+            /** @description Whether the signed-in user may confirm now: while `pending_activation`, true only for the organisation's representative (the user named by its earliest invitation that is neither revoked nor expired unused); while `acceptance_renewal_required`, true for every member; false while `active`. It does not depend on `complete`. */
+            can_confirm: boolean;
             language: components["schemas"]["Language"];
             /** @description One entry per organisation document (`terms`, then `data_processing`). */
             documents: components["schemas"]["OrganisationDocument"][];
@@ -2543,6 +2550,21 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /** @description First activation only: the signed-in user is not the organisation's representative. Nothing is recorded. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "Only your organisation's representative can activate it.",
+                     *       "reason": "not_organisation_representative"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NotOrganisationRepresentative"];
+                };
+            };
             /** @description The versions are not the current set in this language (`current_document_version_ids` lists it), the organisation is already active, or the instance is self-hosted. */
             409: {
                 headers: {
