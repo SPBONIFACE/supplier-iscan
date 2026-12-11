@@ -304,14 +304,17 @@ paths:
         instance's content file), the exact document versions, the language and the time. Then
         sets the organisation `active`. From `pending_activation`, it starts the access period:
         `access_ends_at` becomes the activation time plus the organisation's configured access
-        period (`access_period_days`; null means no end). From `acceptance_renewal_required`, the
-        access period is unchanged. Earlier acceptances stay recorded and readable. The first
+        period (`access_period_days`), unless an administrator already set a later end while the
+        organisation was pending, which is kept (the later of the two; owner decision, 11 Dec
+        2026). With no configured period, `access_ends_at` is unchanged (the end the administrator
+        set, or null for no end). From `acceptance_renewal_required`, the access period is
+        unchanged. Earlier acceptances stay recorded and readable. The first
         activation is for the organisation's representative only: the user whose email is on the
         organisation's earliest invitation that is neither revoked nor expired unused (a used
         invitation counts); any other member gets 403 `NotOrganisationRepresentative` (owner
         decision, 11 Dec 2026). A renewal may be confirmed by any member. A missing or
-        empty legal name or country, an unknown country, or `authority_confirmed` false answers
-        422. Version ids that are not exactly the current `terms` and `data_processing` versions
+        empty legal name or country, an unknown country, a legal name or registration identifier
+        that contains a control character, or `authority_confirmed` false answers 422. Version ids that are not exactly the current `terms` and `data_processing` versions
         in `language`, or a language in which one of them is not published, answer 409 with the
         current ids. An organisation already active answers 409; two confirmations at the same
         moment record one acceptance (the second answers 409). On a self-hosted instance it
@@ -3039,6 +3042,9 @@ components:
       required: [legal_name, country]
       properties:
         legal_name:
+          description: >-
+            Surrounding whitespace is trimmed. A control character (Unicode category Cc, such as
+            a NUL, a newline or a tab) left in the value answers 422.
           type: string
           minLength: 1
           maxLength: 300
@@ -3047,7 +3053,9 @@ components:
           type: string
           pattern: "^[A-Za-z]{2}$"
         registration_id:
-          description: Optional. Empty or absent means not given.
+          description: >-
+            Optional. Empty or absent means not given. Surrounding whitespace is trimmed. A control
+            character (Unicode category Cc) left in the value answers 422.
           type: [string, "null"]
           maxLength: 100
     OrganisationDocument:
