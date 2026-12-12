@@ -20,6 +20,10 @@ EXAMPLE_KEY_SETTINGS = ["GEMINI_API_KEY", "PERPLEXITY_API_KEY"]
 # HTTPS, so that the client's cookie jar keeps and sends the `Secure` session cookie.
 BASE_URL = "https://testserver"
 
+# The crawler contact page (#238): the API does not start without both. Invented values.
+CRAWLER_CONTACT_URL = "https://iscan.example/crawler"
+CRAWLER_CONTACT_EMAIL = "crawler@iscan.example"
+
 
 def make_client(
     database_check: DatabaseCheck | None = None,

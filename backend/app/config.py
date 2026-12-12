@@ -74,6 +74,12 @@ WORKER_JOB_NAME = "WORKER_JOB_NAME"
 # Crawler identity (#17): the public contact page named in the User-Agent of every request to a
 # supplier site. No default: the operator publishes their own page (#47).
 CRAWLER_CONTACT_URL = "CRAWLER_CONTACT_URL"
+# Crawler contact page (#238): the published contact address for rights complaints and takedown
+# requests (no default: the API refuses to start without it), and the owner-supplied crawler
+# statement and takedown procedure, EN and FR (a marked placeholder, the shipped example, when
+# unset).
+CRAWLER_CONTACT_EMAIL = "CRAWLER_CONTACT_EMAIL"
+CRAWLER_CONTACT_TEXT_FILE = "CRAWLER_CONTACT_TEXT_FILE"
 # Monthly LLM spend cap of the instance, in EUR (spec F7). Unset: no cap.
 MONTHLY_SPEND_CAP_EUR = "MONTHLY_SPEND_CAP_EUR"
 # The organisation whose finished runs the demo command may copy into the public demo (#50). No
@@ -170,6 +176,8 @@ class Settings:
     worker_poll_seconds: int = DEFAULT_WORKER_POLL_SECONDS
     worker_job_name: str | None = None
     crawler_contact_url: str | None = None
+    crawler_contact_email: str | None = None
+    crawler_contact_text_file: str | None = None
     monthly_spend_cap_eur: Decimal | None = None
     demo_organisation_id: uuid.UUID | None = None
     # None when unset: `load_providers` then stops startup (see `require_run_budget`).
@@ -245,6 +253,43 @@ def _parse_contact_url(raw: str) -> str | None:
     ):
         raise ConfigurationError(f"{CRAWLER_CONTACT_URL} must be an http(s) address")
     return value
+
+
+# One address, no display name: local part, "@", a domain with at least one dot. Spaces, control
+# characters and the characters that would let it carry more than an address are refused.
+_EMAIL_PATTERN = re.compile(
+    r"[^@\s<>(),;:\"\[\]\\]+@[^@\s<>(),;:\"\[\]\\]+\.[^@\s<>(),;:\"\[\]\\.]+"
+)
+MAX_EMAIL_LENGTH = 254
+
+
+def _parse_contact_email(raw: str) -> str | None:
+    value = raw.strip()
+    if not value:
+        return None
+    if (
+        len(value) > MAX_EMAIL_LENGTH
+        or not value.isprintable()
+        or not _EMAIL_PATTERN.fullmatch(value)
+    ):
+        raise ConfigurationError(f"{CRAWLER_CONTACT_EMAIL} must be one email address")
+    return value
+
+
+def require_crawler_contact(settings: "Settings") -> tuple[str, str]:
+    """The contact page URL and the published contact address (#238). The API serves the public
+    contact page, so a missing one stops startup, naming it (never a value)."""
+    url, email = settings.crawler_contact_url, settings.crawler_contact_email
+    if url and email:
+        return url, email
+    missing = [
+        name
+        for name, value in ((CRAWLER_CONTACT_URL, url), (CRAWLER_CONTACT_EMAIL, email))
+        if not value
+    ]
+    raise ConfigurationError(
+        f"{' and '.join(missing)} must be set: the crawler contact page needs it"
+    )
 
 
 def _parse_telemetry_endpoint(raw: str) -> str | None:
@@ -442,6 +487,8 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         ),
         worker_job_name=_parse_worker_job_name(env.get(WORKER_JOB_NAME, "")),
         crawler_contact_url=_parse_contact_url(env.get(CRAWLER_CONTACT_URL, "")),
+        crawler_contact_email=_parse_contact_email(env.get(CRAWLER_CONTACT_EMAIL, "")),
+        crawler_contact_text_file=_content_file(env, CRAWLER_CONTACT_TEXT_FILE),
         monthly_spend_cap_eur=_parse_spend_cap(env.get(MONTHLY_SPEND_CAP_EUR, "")),
         demo_organisation_id=_parse_demo_organisation(env.get(DEMO_ORGANISATION_ID, "")),
         run_budget_eur=_parse_run_budget(env.get(RUN_BUDGET_EUR, "")),
