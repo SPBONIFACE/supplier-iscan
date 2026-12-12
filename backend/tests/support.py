@@ -37,7 +37,12 @@ def make_client(
 
     Use `with TestClient(create_app(...)) as client:` to run the startup.
     """
-    settings = settings or Settings(database_url=database_url, allowed_origins=allowed_origins)
+    settings = settings or Settings(
+        database_url=database_url,
+        allowed_origins=allowed_origins,
+        crawler_contact_url=CRAWLER_CONTACT_URL,
+        crawler_contact_email=CRAWLER_CONTACT_EMAIL,
+    )
     # No provider key, whatever the developer's environment holds: the tests never see real keys.
     providers = providers or Providers(load_catalogue(), environ={}, meter=make_meter())
     # raise_server_exceptions=False: an unhandled error shows up as a 500, as in production.
