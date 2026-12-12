@@ -1041,6 +1041,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/crawler-contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the crawler contact page shows (public)
+         * @description Public, no session (#238). What the crawler contact page shows: the service name, the User-Agent the crawler sends on every request (it links to the contact page, `CRAWLER_CONTACT_URL`), the published contact address (`CRAWLER_CONTACT_EMAIL`), and the crawler statement and the rights-complaint and takedown procedure in the requested language. The statement and the procedure are the owner's text, read at startup from a runtime content file (`CRAWLER_CONTACT_TEXT_FILE`; a marked placeholder until supplied) and returned unchanged. The API does not start without the contact address and the contact URL, so 503 answers only an instance started without them.
+         */
+        get: operations["getCrawlerContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/profile-definition": {
         parameters: {
             query?: never;
@@ -1953,6 +1973,25 @@ export interface components {
             /** @description One entry per distinct requested id, in request order. */
             items: components["schemas"]["DemoComparisonProfile"][];
             disclaimer: components["schemas"]["DemoDisclaimer"];
+        };
+        /** @description The content of the public crawler contact page (#238). `crawler_statement` and `takedown_procedure` are owner-supplied text, returned exactly as written in the content file; paragraphs are separated by a blank line. */
+        CrawlerContact: {
+            language: components["schemas"]["Language"];
+            service_name: string;
+            /** @description The exact User-Agent the crawler sends on every request. */
+            user_agent: string;
+            /**
+             * Format: uri
+             * @description The contact page address named in the User-Agent (`CRAWLER_CONTACT_URL`). Its path is the route of the contact page in the frontend.
+             */
+            contact_url: string;
+            /**
+             * Format: email
+             * @description The published contact address for rights complaints and takedown requests.
+             */
+            contact_email: string;
+            crawler_statement: string;
+            takedown_procedure: string;
         };
         Error: {
             /** @description A plain message for the user. Never a stack trace or a submitted value. */
@@ -4169,6 +4208,41 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCrawlerContact: {
+        parameters: {
+            query: {
+                lang: components["schemas"]["Language"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contact page content in the requested language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "language": "en",
+                     *       "service_name": "Supplier iScan",
+                     *       "user_agent": "SupplierIScan/1.0 (+https://iscan.example/crawler)",
+                     *       "contact_url": "https://iscan.example/crawler",
+                     *       "contact_email": "crawler@iscan.example",
+                     *       "crawler_statement": "[Placeholder: crawler statement (en), to be supplied by the owner]",
+                     *       "takedown_procedure": "[Placeholder: takedown procedure (en), to be supplied by the owner]"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CrawlerContact"];
                 };
             };
             422: components["responses"]["ValidationFailed"];
