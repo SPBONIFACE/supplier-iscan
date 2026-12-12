@@ -32,7 +32,13 @@ from tests.providers.support import (
     make_meter,
 )
 from tests.redacted import redacted
-from tests.support import BASE_URL, LOCAL_ORIGIN, make_client
+from tests.support import (
+    BASE_URL,
+    CRAWLER_CONTACT_EMAIL,
+    CRAWLER_CONTACT_URL,
+    LOCAL_ORIGIN,
+    make_client,
+)
 
 
 def write(tmp_path: Path, document: Any) -> Path:
@@ -173,6 +179,8 @@ def test_the_sentinel_key_never_appears_in_rows_logs_errors_or_responses(
         allowed_origins=(LOCAL_ORIGIN,),
         admin_email="admin@example.test",
         admin_password="first-start password",
+        crawler_contact_url=CRAWLER_CONTACT_URL,
+        crawler_contact_email=CRAWLER_CONTACT_EMAIL,
     )
 
     with TestClient(
