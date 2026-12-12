@@ -12,6 +12,8 @@
 #   GCP_PROJECT_ID, GCP_REGION                    where
 #   IMAGE_API, IMAGE_WEB, IMAGE_COLLECTOR         images, pinned by digest (name@sha256:...)
 #   CRAWLER_CONTACT_URL                           public contact page named in the crawler's User-Agent
+#                                                 (https://<frontend address>/crawler, #238)
+#   CRAWLER_CONTACT_EMAIL                         published contact address shown on that page (#238)
 #   EUR_PER_USD                                   optional: EUR for 1 USD, for costs in EUR
 #   FAULT_INJECTION_FAIL_RUNS                     optional, dev only: the alert drill switch (#53);
 #                                                 prod refuses to deploy when it is set to anything
@@ -149,7 +151,7 @@ migrate)
   ;;
 
 deploy)
-  need IMAGE_API IMAGE_WEB IMAGE_COLLECTOR CRAWLER_CONTACT_URL
+  need IMAGE_API IMAGE_WEB IMAGE_COLLECTOR CRAWLER_CONTACT_URL CRAWLER_CONTACT_EMAIL
   ensure_log_exclusion
   web_origin="$(run_app_url "$web_service")"
   # The browser talks to the frontend only; its nginx forwards /api/ to this address (frontend/deploy).
@@ -162,6 +164,7 @@ deploy)
   cp "$here/env/$env_name.yaml" "$work/app.yaml"
   {
     echo "CRAWLER_CONTACT_URL: \"$CRAWLER_CONTACT_URL\""
+    echo "CRAWLER_CONTACT_EMAIL: \"$CRAWLER_CONTACT_EMAIL\""
     echo "CORS_ALLOWED_ORIGINS: \"$web_origin\""
     # The conversion rate used for costs in EUR (needed when a USD-priced provider is selected).
     [ -z "${EUR_PER_USD:-}" ] || echo "EUR_PER_USD: \"$EUR_PER_USD\""
@@ -189,7 +192,7 @@ deploy)
   cp "$work/app.yaml" "$work/worker.yaml"
   for pair in PROVIDER_CONFIG_FILE:provider-config PRICE_TABLE_FILE:price-table PROFILE_DEFINITION_FILE:profile-definition \
     PROMPT_SET_FILE:prompt-set COUNTRY_TABLE_FILE:country-table PDF_DISCLAIMER_FILE:pdf-disclaimer \
-    AUTHORITY_STATEMENT_FILE:authority-statement; do
+    AUTHORITY_STATEMENT_FILE:authority-statement CRAWLER_CONTACT_TEXT_FILE:crawler-contact-text; do
     if secret_exists "${pair#*:}"; then
       mount="/secrets/${pair#*:}/content.json"
       extra="$extra,$mount=iscan-$env_name-${pair#*:}:latest"

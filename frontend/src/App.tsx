@@ -4,8 +4,10 @@ import { useAuth } from "./auth/AuthContext";
 import {
   ACCOUNT_RULES_PATH,
   ACTIVATION_PATH,
+  CRAWLER_CONTACT_PATH,
   gateUrl,
   homePath,
+  LEGAL_DOCUMENT_PATHS,
   LOGIN_PATH,
   loginUrl,
   requiredGate,
@@ -16,9 +18,11 @@ import { LoadingIndicator } from "./components/ui";
 import { AccountRulesPage } from "./pages/AccountRulesPage";
 import { ActivationPage } from "./pages/ActivationPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
+import { CrawlerContactPage } from "./pages/CrawlerContactPage";
 import { DemoCardPanel, DemoComparisonPage, DemoLandingPage, DemoShell } from "./pages/DemoPages";
 import { IdentityChatPage } from "./pages/IdentityChatPage";
 import { InvitationPage } from "./pages/InvitationPage";
+import { LegalDocumentPage } from "./pages/LegalDocumentPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NewProfilePage } from "./pages/NewProfilePage";
 import { RunPage } from "./pages/RunPage";
@@ -79,6 +83,16 @@ export function App() {
           <Route path=":profileId" element={<DemoCardPanel />} />
         </Route>
         <Route path="/demo/compare" element={<DemoComparisonPage />} />
+        {/* Public information pages (#238): no sign-in, reachable from every page's footer. */}
+        <Route path={CRAWLER_CONTACT_PATH} element={<CrawlerContactPage />} />
+        <Route
+          path={LEGAL_DOCUMENT_PATHS.privacy_notice}
+          element={<LegalDocumentPage key="privacy_notice" kind="privacy_notice" />}
+        />
+        <Route
+          path={LEGAL_DOCUMENT_PATHS.legal_notices}
+          element={<LegalDocumentPage key="legal_notices" kind="legal_notices" />}
+        />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Home />} />
           <Route path={ACTIVATION_PATH} element={<ActivationPage />} />

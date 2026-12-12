@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Crawler contact text",
+  "description": "The crawler statement and the rights-complaint and takedown procedure shown on the public crawler contact page (#238), in English and French. Owner-supplied regulatory text, shown exactly as written. Paragraphs are separated by a blank line.",
+  "type": "object",
+  "required": ["en", "fr"],
+  "properties": {
+    "_comment": { "type": "string" },
+    "en": { "$ref": "#/$defs/texts" },
+    "fr": { "$ref": "#/$defs/texts" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 20000, "pattern": "\\S" },
+    "texts": {
+      "type": "object",
+      "required": ["crawler_statement", "takedown_procedure"],
+      "properties": {
+        "crawler_statement": { "$ref": "#/$defs/text" },
+        "takedown_procedure": { "$ref": "#/$defs/text" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

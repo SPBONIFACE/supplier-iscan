@@ -784,6 +784,44 @@
     "downloaded": "Downloaded",
     "downloadFailed": "Error: the document could not be downloaded. Try again."
   },
+  "footer": {
+    "label": "Legal",
+    "privacyNotice": "Privacy notice",
+    "legalNotices": "Legal notices",
+    "crawlerContact": "Crawler contact"
+  },
+  "legalDocument": {
+    "meta": "Version {{version}} · {{language}} · published {{date}}",
+    "download": "Download",
+    "downloadNamed": "Download {{title}}, version {{version}}",
+    "otherLanguage": "Shown in {{language}}: this document is not published in the interface language.",
+    "notInLanguage": "This document is not published in {{language}}.",
+    "showOther": "Show it in {{language}}",
+    "notPublished": "Not yet published.",
+    "loadError": "Error: the document could not be loaded. Try again in a few minutes."
+  },
+  "crawler": {
+    "eyebrow": "Crawler contact",
+    "title": "About the {{service}} crawler",
+    "intro": "{{service}} collects public information about companies for procurement teams. If you saw this address in your server logs, this page is for you.",
+    "identifiesHeading": "How it identifies itself",
+    "userAgent": "User-Agent",
+    "linkNote": "The link in the User-Agent points to this page.",
+    "honoursHeading": "What it honours",
+    "robotsName": "robots.txt",
+    "robots": "Rules for crawlers, including blocks aimed at AI crawlers by name.",
+    "tdmName": "TDM reservations",
+    "tdm": "The tdm-reservation header and /.well-known/tdmrep.json (TDM Reservation Protocol).",
+    "suppressionName": "Suppression list",
+    "suppression": "Domains and person names excluded on request.",
+    "takedownHeading": "Rights complaint and takedown",
+    "contactRegion": "Contact",
+    "contactLabel": "Published contact",
+    "operatorBefore": "Operator details are in the ",
+    "operatorLink": "legal notices",
+    "operatorAfter": ".",
+    "loadError": "Error: the crawler contact page could not be loaded. Try again in a few minutes."
+  },
   "accountRules": {
     "title": "Account-use rules",
     "meta": "Version {{version}} · {{language}} · published {{date}}",

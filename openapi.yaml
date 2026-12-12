@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.24.0
+  version: 0.25.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
@@ -90,6 +90,10 @@ tags:
     description: >-
       Recorded acceptances of published documents. Create only: there is no operation to edit or
       delete one.
+  - name: public
+    description: >-
+      Public information pages (#238): readable by everyone without a session, in English and
+      French.
 # Operations are public unless they declare `security`.
 paths:
   /health:
@@ -2227,6 +2231,45 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 detail: Seat limit reached.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/crawler-contact:
+    get:
+      operationId: getCrawlerContact
+      tags: [public]
+      summary: What the crawler contact page shows (public)
+      description: >-
+        Public, no session (#238). What the crawler contact page shows: the service name, the
+        User-Agent the crawler sends on every request (it links to the contact page,
+        `CRAWLER_CONTACT_URL`), the published contact address (`CRAWLER_CONTACT_EMAIL`), and the
+        crawler statement and the rights-complaint and takedown procedure in the requested
+        language. The statement and the procedure are the owner's text, read at startup from a
+        runtime content file (`CRAWLER_CONTACT_TEXT_FILE`; a marked placeholder until supplied)
+        and returned unchanged. The API does not start without the contact address and the
+        contact URL, so 503 answers only an instance started without them.
+      parameters:
+        - name: lang
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Language"
+      responses:
+        "200":
+          description: The contact page content in the requested language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrawlerContact"
+              example:
+                language: en
+                service_name: Supplier iScan
+                user_agent: SupplierIScan/1.0 (+https://iscan.example/crawler)
+                contact_url: https://iscan.example/crawler
+                contact_email: crawler@iscan.example
+                crawler_statement: "[Placeholder: crawler statement (en), to be supplied by the owner]"
+                takedown_procedure: "[Placeholder: takedown procedure (en), to be supplied by the owner]"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -4480,6 +4523,40 @@ components:
             $ref: "#/components/schemas/DemoComparisonProfile"
         disclaimer:
           $ref: "#/components/schemas/DemoDisclaimer"
+    CrawlerContact:
+      description: >-
+        The content of the public crawler contact page (#238). `crawler_statement` and
+        `takedown_procedure` are owner-supplied text, returned exactly as written in the content
+        file; paragraphs are separated by a blank line.
+      type: object
+      additionalProperties: false
+      required:
+        [language, service_name, user_agent, contact_url, contact_email, crawler_statement,
+         takedown_procedure]
+      properties:
+        language:
+          $ref: "#/components/schemas/Language"
+        service_name:
+          type: string
+        user_agent:
+          description: The exact User-Agent the crawler sends on every request.
+          type: string
+        contact_url:
+          description: >-
+            The contact page address named in the User-Agent (`CRAWLER_CONTACT_URL`). Its path is
+            the route of the contact page in the frontend.
+          type: string
+          format: uri
+        contact_email:
+          description: The published contact address for rights complaints and takedown requests.
+          type: string
+          format: email
+        crawler_statement:
+          type: string
+          minLength: 1
+        takedown_procedure:
+          type: string
+          minLength: 1
     Error:
       type: object
       additionalProperties: false

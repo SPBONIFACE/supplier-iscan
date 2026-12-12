@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { requiredGate } from "../auth/paths";
+import { CRAWLER_CONTACT_PATH, LEGAL_DOCUMENT_PATHS, requiredGate } from "../auth/paths";
 import { LANGUAGES, type Language, setLanguage } from "../i18n";
 import { Button, MessageBanner } from "./ui";
 
@@ -31,7 +31,7 @@ function LanguageSwitcher() {
   );
 }
 
-/** Top bar, skip link, content area and footer shared by every screen (approved layout, mock-ups #4 and #7; legal footer is #47). */
+/** Top bar, skip link, content area and legal footer shared by every screen (approved layout, mock-ups #4 and #7; footer #238). */
 export function Layout() {
   const { t } = useTranslation();
   const { user: signedIn, signOut, signOutFailed } = useAuth();
@@ -94,6 +94,34 @@ export function Layout() {
         ) : null}
         <Outlet />
       </main>
+      <LegalFooter />
     </>
+  );
+}
+
+/**
+ * The footer of every page (#238; mock-up 07-crawler-contact): the privacy notice and the legal
+ * notices (published documents, shown in the UI language) and the crawler contact page. Plain links:
+ * the footer itself calls no API.
+ */
+function LegalFooter() {
+  const { t } = useTranslation();
+  return (
+    <footer className="foot">
+      <span>{t("app.name")}</span>
+      <nav aria-label={t("footer.label")}>
+        <ul>
+          <li>
+            <Link to={LEGAL_DOCUMENT_PATHS.privacy_notice}>{t("footer.privacyNotice")}</Link>
+          </li>
+          <li>
+            <Link to={LEGAL_DOCUMENT_PATHS.legal_notices}>{t("footer.legalNotices")}</Link>
+          </li>
+          <li>
+            <Link to={CRAWLER_CONTACT_PATH}>{t("footer.crawlerContact")}</Link>
+          </li>
+        </ul>
+      </nav>
+    </footer>
   );
 }

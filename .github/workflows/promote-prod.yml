@@ -60,6 +60,7 @@ jobs:
       GCP_REGION: ${{ vars.GCP_REGION }}
       # Variables of the GitHub environment "production".
       CRAWLER_CONTACT_URL: ${{ vars.CRAWLER_CONTACT_URL }}
+      CRAWLER_CONTACT_EMAIL: ${{ vars.CRAWLER_CONTACT_EMAIL }}
       EUR_PER_USD: ${{ vars.EUR_PER_USD }}
     steps:
       - name: Check out main (to read what runs in dev)

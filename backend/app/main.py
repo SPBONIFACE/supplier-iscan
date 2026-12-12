@@ -21,7 +21,15 @@ from app.auth.bootstrap import prepare_database
 from app.auth.routes import router as auth_router
 from app.buyer.routes import router as buyer_router
 from app.comparison.routes import router as comparison_router
-from app.config import ConfigurationError, Settings, load_settings, require_run_budget
+from app.config import (
+    ConfigurationError,
+    Settings,
+    load_settings,
+    require_crawler_contact,
+    require_run_budget,
+)
+from app.crawler_contact import CrawlerContactTexts, load_crawler_contact_texts
+from app.crawler_contact import router as crawler_contact_router
 from app.db import Database
 from app.demo.readonly import DemoReadOnlyMiddleware
 from app.demo.routes import router as demo_router
@@ -116,6 +124,15 @@ def load_statements(settings: Settings) -> dict[str, str]:
         raise
 
 
+def load_contact_texts(settings: Settings) -> dict[str, CrawlerContactTexts]:
+    """The crawler contact texts (#238). An invalid or missing file stops startup, naming it."""
+    try:
+        return load_crawler_contact_texts(settings)
+    except ConfigurationError as error:
+        logger.error("Startup stopped: %s", error)
+        raise
+
+
 def create_app(
     settings: Settings | None = None,
     database_check: DatabaseCheck | None = None,
@@ -137,12 +154,19 @@ def create_app(
     prompt_set = prompt_set or load_prompts(settings)
     country_table = country_table or load_countries(settings)
     statements = load_statements(settings)
+    contact_texts = load_contact_texts(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         # Startup: migrations, then the local administrator on first start. A missing setting
         # stops startup with a message that names it. Without DATABASE_URL the API still starts
         # (GET /health answers 503) so that the problem is visible.
+        try:
+            # The public crawler contact page needs its URL and its published address (#238).
+            require_crawler_contact(settings)
+        except ConfigurationError as error:
+            logger.error("Startup stopped: %s", error)
+            raise
         if settings.database_url:
             try:
                 prepare_database(database.engine, settings)
@@ -181,6 +205,7 @@ def create_app(
     app.state.prompt_set = prompt_set
     app.state.country_table = country_table
     app.state.authority_statements = statements
+    app.state.crawler_contact_texts = contact_texts
     app.state.settings = settings
     # Registries, outbound HTTP and their event loop, built on first use (app.identity.routes).
     app.state.identity_services = None
@@ -241,6 +266,7 @@ def create_app(
     app.include_router(documents_router)
     app.include_router(acceptances_router)
     app.include_router(invitations_router)
+    app.include_router(crawler_contact_router)
     return app
 
 

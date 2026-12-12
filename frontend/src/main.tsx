@@ -6,6 +6,7 @@ import "./styles/pdf.css";
 import "./styles/comparison.css";
 import "./styles/card.css";
 import "./styles/acceptance.css";
+import "./styles/legal.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
