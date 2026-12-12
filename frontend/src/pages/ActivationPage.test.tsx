@@ -178,7 +178,8 @@ describe("routing to the activation screen", () => {
 describe("activation screen", () => {
   it("lists the current terms and data processing versions with a download each", async () => {
     renderApp("/activation");
-    const items = await screen.findAllByRole("listitem");
+    // Within the screen: the legal footer (#238) has list items of its own.
+    const items = await within(screen.getByRole("main")).findAllByRole("listitem");
     const list = items.map((item) => item.textContent ?? "").join(" | ");
     expect(list).toContain("Terms of service");
     expect(list).toContain("v2.1 · English · PDF");
