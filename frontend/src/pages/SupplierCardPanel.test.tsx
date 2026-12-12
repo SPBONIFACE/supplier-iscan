@@ -525,6 +525,9 @@ describe("supplier card, panel", () => {
     await screen.findByRole("article", { name: "Corvane Précision SAS" });
     await user.click(screen.getByRole("button", { name: /^Close/ }));
     await waitFor(() => expect(where()).toBe("/workspace"));
+    // Closing starts a timer that gives the focus back to the row once the list is there. Wait for
+    // it, or the timer can outlive the test file and fail the run after teardown.
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-run-id")).toBe(ID));
   });
 });
 
