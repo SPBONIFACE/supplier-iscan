@@ -784,6 +784,44 @@
     "downloaded": "Téléchargé",
     "downloadFailed": "Erreur : le document n’a pas pu être téléchargé. Réessayez."
   },
+  "footer": {
+    "label": "Informations légales",
+    "privacyNotice": "Politique de confidentialité",
+    "legalNotices": "Mentions légales",
+    "crawlerContact": "Contact robot d’indexation"
+  },
+  "legalDocument": {
+    "meta": "Version {{version}} · {{language}} · publiée le {{date}}",
+    "download": "Télécharger",
+    "downloadNamed": "Télécharger le document « {{title}} », version {{version}}",
+    "otherLanguage": "Affiché en {{language}} : ce document n’est pas publié dans la langue de l’interface.",
+    "notInLanguage": "Ce document n’est pas publié en {{language}}.",
+    "showOther": "L’afficher en {{language}}",
+    "notPublished": "Pas encore publié.",
+    "loadError": "Erreur : le document n’a pas pu être chargé. Réessayez dans quelques minutes."
+  },
+  "crawler": {
+    "eyebrow": "Contact robot d’indexation",
+    "title": "À propos du robot de {{service}}",
+    "intro": "{{service}} collecte des informations publiques sur les entreprises pour les équipes achats. Si vous avez vu cette adresse dans les journaux de votre serveur, cette page vous concerne.",
+    "identifiesHeading": "Comment il s’identifie",
+    "userAgent": "User-Agent",
+    "linkNote": "Le lien du User-Agent mène à cette page.",
+    "honoursHeading": "Ce qu’il respecte",
+    "robotsName": "robots.txt",
+    "robots": "Règles pour les robots, y compris les blocages visant nommément les robots d’IA.",
+    "tdmName": "Réserves de fouille (TDM)",
+    "tdm": "L’en-tête tdm-reservation et /.well-known/tdmrep.json (protocole TDMRep).",
+    "suppressionName": "Liste de suppression",
+    "suppression": "Domaines et noms de personnes exclus sur demande.",
+    "takedownHeading": "Réclamation de droits et retrait",
+    "contactRegion": "Contact",
+    "contactLabel": "Contact publié",
+    "operatorBefore": "Les coordonnées de l’exploitant figurent dans les ",
+    "operatorLink": "mentions légales",
+    "operatorAfter": ".",
+    "loadError": "Erreur : la page de contact du robot n’a pas pu être chargée. Réessayez dans quelques minutes."
+  },
   "accountRules": {
     "title": "Règles d’utilisation du compte",
     "meta": "Version {{version}} · {{language}} · publiée le {{date}}",

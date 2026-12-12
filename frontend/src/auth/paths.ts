@@ -4,12 +4,30 @@ export const LOGIN_PATH = "/login";
 
 export const INVITATION_PATH = "/invitations";
 
+/**
+ * The crawler contact page (#238). It must be the path of CRAWLER_CONTACT_URL, the address the
+ * crawler's User-Agent carries (backend/tests/test_crawler_contact.py checks both against each other).
+ */
+export const CRAWLER_CONTACT_PATH = "/crawler";
+
+/** The published privacy notice and legal notices (#238), linked from the footer of every page. */
+export const LEGAL_DOCUMENT_PATHS = {
+  privacy_notice: "/legal/privacy-notice",
+  legal_notices: "/legal/legal-notices",
+} as const;
+export type LegalDocumentKind = keyof typeof LEGAL_DOCUMENT_PATHS;
+
+const withoutTrailingSlash = (pathname: string): string =>
+  pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+
 export const isPublicPath = (pathname: string): boolean =>
   pathname === LOGIN_PATH ||
   pathname === INVITATION_PATH ||
   pathname.startsWith(`${INVITATION_PATH}/`) ||
   pathname === "/demo" ||
-  pathname.startsWith("/demo/");
+  pathname.startsWith("/demo/") ||
+  withoutTrailingSlash(pathname) === CRAWLER_CONTACT_PATH ||
+  pathname.startsWith("/legal/");
 
 /** Login URL that brings the user back to `target` after signing in. */
 export const loginUrl = (target: string): string =>
