@@ -95,13 +95,14 @@ Set per environment in `deploy/env/*.yaml` (non-secret) and from GitHub environm
 | `RUN_BUDGET_EUR` | yaml | per-run cost budget, API and worker refuse to start without it |
 | `MONTHLY_SPEND_CAP_EUR` | yaml (dev: 20) | monthly AI and search spend of the instance; past it, new runs are refused (owner decision, 21 Nov 2026). Not set in prod until the owner chooses a figure |
 | `COLLECT_MAX_REQUESTS`, `COLLECT_MAX_DOMAINS` | yaml | ceilings per run: 200 requests and 25 websites |
-| `CRAWLER_CONTACT_URL` | GitHub environment variable | public contact page named in the crawler's User-Agent; the worker refuses to start without it |
+| `CRAWLER_CONTACT_URL` | GitHub environment variable | public contact page named in the crawler's User-Agent: the frontend's `/crawler` page (`https://<frontend address>/crawler`, #238); the API and the worker refuse to start without it |
+| `CRAWLER_CONTACT_EMAIL` | GitHub environment variable | published contact address for rights complaints and takedown requests, shown on the contact page (#238); the API refuses to start without it, and the deployment stops before any change when it is not set |
 | `CORS_ALLOWED_ORIGINS` | computed | exactly the frontend's address of that environment (its run.app address) |
 | `EUR_PER_USD` | GitHub environment variable | conversion rate for costs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `TELEMETRY_EXPORT_TIMEOUT_SECONDS`, `DATABASE_STATEMENT_TIMEOUT_SECONDS` | yaml | telemetry and database timeouts |
 | `RUN_LEASE_SECONDS`, `WORKER_POLL_SECONDS` | yaml | job queue |
 | `WORKER_JOB_NAME` | computed (API only) | `projects/<project>/locations/<region>/jobs/iscan-worker-<env>`: the job the API starts when it queues work (#200). Unset: nothing is started |
-| `PROVIDER_CONFIG_FILE`, `PRICE_TABLE_FILE`, `PROFILE_DEFINITION_FILE`, `PROMPT_SET_FILE`, `COUNTRY_TABLE_FILE`, `PDF_DISCLAIMER_FILE`, `AUTHORITY_STATEMENT_FILE` | computed | paths of files mounted from Secret Manager at run time, when the secret exists (`/secrets/<name>/content.json`) |
+| `PROVIDER_CONFIG_FILE`, `PRICE_TABLE_FILE`, `PROFILE_DEFINITION_FILE`, `PROMPT_SET_FILE`, `COUNTRY_TABLE_FILE`, `PDF_DISCLAIMER_FILE`, `AUTHORITY_STATEMENT_FILE`, `CRAWLER_CONTACT_TEXT_FILE` | computed | paths of files mounted from Secret Manager at run time, when the secret exists (`/secrets/<name>/content.json`) |
 | `API_UPSTREAM_URL` | computed (frontend) | address of the API service; the frontend's nginx forwards `/api/` to it (below) |
 
 Not set (defaults apply): `INVITATION_VALIDITY_HOURS` (72), `PASSWORD_MIN_LENGTH` (12), `MONTHLY_SPEND_CAP_EUR` in
@@ -112,7 +113,7 @@ cap).
 Secrets, by name, in Secret Manager as `iscan-<env>-<name>`: `database-url`, `admin-email`, `admin-password`
 (required), `anthropic-api-key`, `gemini-api-key`, `openai-api-key`, `mistral-api-key`, `perplexity-api-key`
 (each passed on when it exists), and the file secrets `provider-config`, `price-table`, `profile-definition`,
-`prompt-set`, `country-table`, `pdf-disclaimer`, `authority-statement`.
+`prompt-set`, `country-table`, `pdf-disclaimer`, `authority-statement`, `crawler-contact-text`.
 
 ## One address: the frontend forwards `/api/` to the API
 

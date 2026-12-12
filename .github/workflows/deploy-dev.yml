@@ -77,6 +77,7 @@ jobs:
       GCP_REGION: ${{ vars.GCP_REGION }}
       # Environment-level variables of the GitHub environment "dev" (see the owner guide).
       CRAWLER_CONTACT_URL: ${{ vars.CRAWLER_CONTACT_URL }}
+      CRAWLER_CONTACT_EMAIL: ${{ vars.CRAWLER_CONTACT_EMAIL }}
       EUR_PER_USD: ${{ vars.EUR_PER_USD }}
       GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
