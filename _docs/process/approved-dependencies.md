@@ -170,6 +170,6 @@ confirm it** (Chinese word segmentation of the `zh-core-web-sm` model, direct pi
   from dev (`jsonschema`), 1 declared directly (`opentelemetry-api`); dev: 1 removed (`httpx`). About 60 new
   transitive packages, of which ~25 come from spaCy and ~17 from the five LLM SDKs.
 - Frontend: 4 runtime, 6 dev.
-- Agent pack: 2 runtime + 3 dev (reused versions). Dev container: 1 base image + 3 features + uv image. CI: 3 actions.
+- Agent pack: 2 runtime + 3 dev (reused versions). Dev container: 1 base image + 3 features + uv image. CI: 4 actions.
 - Pre-1.0 direct packages, audited above: `protego`, `perplexityai`, `openapi-fetch`. Security exceptions: `pypdf`
   6.21.2, `pillow` 13.0.0, `undici` ≥ 8.12.2 (transitive, dev).
