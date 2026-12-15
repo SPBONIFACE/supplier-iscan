@@ -320,6 +320,8 @@ def _stored_address(entry: dict[str, Any]) -> str | None:
 def confirm_identity(
     id: str, body: IdentityConfirmIn, scope: MemberContentScoped, db: DbSession, request: Request
 ) -> IdentityConfirmedOut:
+    # No identity is stored while the organisation's data is being deleted (#43, QA D2): 409.
+    refuse_while_deletion_pending(db, scope.organisation_id)
     session = _open_session(scope, db, id, lock=True)
     entry: dict[str, Any] | None = next(
         (item for item in session.candidates if item["candidate"]["id"] == body.candidate_id),

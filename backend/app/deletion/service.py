@@ -158,7 +158,18 @@ def delete_profile(db: Session, run_id: uuid.UUID, actor: Actor) -> Counts:
 
 def _delete_remaining_identity_data(db: Session, organisation_id: uuid.UUID) -> Counts:
     """Every identity record of the organisation that no profile uses, and every identity chat
-    that does not lead to a record still in use: unconfirmed chats included."""
+    that does not lead to a record still in use: unconfirmed chats included.
+
+    The chats are locked first, all of the organisation's: a confirmation in progress holds its
+    chat until it has stored its identity record and committed, so this waits for it. The records
+    are then selected afresh, by organisation, so the one that confirmation stored is among them
+    and is deleted with its chat (QA D2). A confirmation that has not locked its chat yet finds it
+    gone (404); a new one is refused while the request is pending (409)."""
+    db.execute(
+        select(IdentitySession.id)
+        .where(IdentitySession.organisation_id == organisation_id)
+        .with_for_update()
+    ).all()
     unused = ~exists().where(ProfileRun.identity_id == SupplierIdentity.id)
     identity_ids = list(
         db.scalars(
