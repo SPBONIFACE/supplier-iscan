@@ -23,6 +23,7 @@ from app.buyer.routes import router as buyer_router
 from app.comparison.routes import router as comparison_router
 from app.config import ConfigurationError, Settings, load_settings, require_run_budget
 from app.db import Database
+from app.deletion.routes import router as data_deletion_router
 from app.demo.readonly import DemoReadOnlyMiddleware
 from app.demo.routes import router as demo_router
 from app.documents.routes import admin_router as admin_documents_router
@@ -222,6 +223,7 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(organisation_router)
+    app.include_router(data_deletion_router)
     app.include_router(activation_router)
     app.include_router(profile_router)
     app.include_router(identity_router)

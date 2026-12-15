@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import utc_now
+from app.deletion.pending import refuse_while_deletion_pending
 from app.errors import RunRefusedError
 from app.models import LlmUsage, Organisation, ProfileRun
 
@@ -105,6 +106,9 @@ def reserve_run_slot(db: Session, organisation_id: uuid.UUID, settings: Settings
     )
     if organisation is None:
         raise refuse("not_activated")
+    # A pending deletion of the organisation's data (#43) is requested under the same lock, so a
+    # start is either before the request (the deletion removes the run) or refused (409).
+    refuse_while_deletion_pending(db, organisation_id)
     reason = run_refusal_reason(db, organisation, settings)
     if reason is not None:
         raise refuse(reason)

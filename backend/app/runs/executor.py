@@ -79,6 +79,17 @@ def _is_stopped(database: Database, run_id: uuid.UUID) -> bool:
         return run is None or run.stop_requested or run.status == "stopped"
 
 
+def _is_deleted(database: Database, run_id: uuid.UUID) -> bool:
+    """The member deleted the profile (#43): the database refuses any row the stage still
+    writes, and the run is already `stopped`."""
+    try:
+        with database.session() as db:
+            run = db.get(ProfileRun, run_id)
+            return run is None or run.deleted_at is not None
+    except SQLAlchemyError:
+        return False
+
+
 def fail_run(database: Database, run_id: uuid.UUID, reason: str, counts: bool = True) -> None:
     """End the run `failed`, whatever its status while it is not final: a run still `queued`
     (workers died between claiming the job and starting it, #13 follow-up) or `paused` ends too."""
@@ -237,6 +248,10 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
         )
         fail_run(env.database, run_id, NOT_CONFIGURED, counts=False)  # a service fault (#103)
     except Exception as error:
+        if _is_deleted(env.database, run_id):
+            # The profile was deleted while the stage ran: what it tried to write was refused.
+            logger.info("Run %s deleted during stage %s: stage ended", run_id, stage)
+            return
         dependency = classify(error)
         record_failure(type(error).__name__, {"iscan.stage": stage, "iscan.dependency": dependency})
         if dependency is None:

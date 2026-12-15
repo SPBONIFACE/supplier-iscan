@@ -110,6 +110,33 @@ async def _on_run_refused(request: Request, error: Exception) -> JSONResponse:
     )
 
 
+DELETION_PENDING_REASON = "deletion_pending"
+DELETION_PENDING = (
+    "A deletion of your organisation's data is in progress. Try again once it has finished."
+)
+
+
+class DeletionPendingError(Exception):
+    """A deletion of the organisation's data is pending (#43): answered with 409 DeletionPending
+    {detail, reason, request_id}."""
+
+    def __init__(self, request_id: uuid.UUID) -> None:
+        super().__init__(DELETION_PENDING_REASON)
+        self.request_id = request_id
+
+
+async def _on_deletion_pending(request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, DeletionPendingError)  # noqa: S101 - registered for this type
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "detail": DELETION_PENDING,
+            "reason": DELETION_PENDING_REASON,
+            "request_id": str(error.request_id),
+        },
+    )
+
+
 async def _on_validation_error(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, RequestValidationError)  # noqa: S101 - registered for this type
     return JSONResponse(
@@ -130,5 +157,6 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _on_validation_error)
     app.add_exception_handler(InvalidField, _on_invalid_field)
     app.add_exception_handler(RunRefusedError, _on_run_refused)
+    app.add_exception_handler(DeletionPendingError, _on_deletion_pending)
     for error_type in (DatabaseUnavailable, OperationalError, InterfaceError):
         app.add_exception_handler(error_type, _on_database_unavailable)
