@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.24.0
+  version: 0.25.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
@@ -27,8 +27,9 @@ info:
     Account-use rules (#41): once an `account_rules` document version is published, a member who
     has not accepted the version that applies to them gets 403 `AccountRulesNotAccepted` (reason
     `account_rules_not_accepted`) on every member operation, right after the session check, except
-    `GET /auth/me`, `POST /auth/logout`, the `GET /documents` operations (public) and
-    `POST /me/acceptances`. A member's acceptance stays valid until a newer `account_rules` version
+    `GET /auth/me`, `POST /auth/logout`, the `GET /documents` operations (public),
+    `POST /me/acceptances` and the deletion operations (`DELETE /runs/{id}` and the
+    `/organisation/data-deletion` operations, #43). A member's acceptance stays valid until a newer `account_rules` version
     flagged `material` is published in the language they accepted; a version not flagged
     `material` asks for nothing. While no `account_rules` version is published, there is nothing
     to accept and nobody is refused. Administrators are never refused for this reason.
@@ -40,8 +41,9 @@ info:
     member's organisation is `pending_activation`, every member operation answers 403
     `OrganisationAcceptanceRequired` (reason `organisation_not_activated`), right after the session
     check and before the account-use rules, except `GET /auth/me`, `POST /auth/logout`, the
-    `GET /documents` operations (public) and the activation operations
-    (`GET /organisation/activation`, `POST /organisation/activation`). While it is
+    `GET /documents` operations (public), the activation operations
+    (`GET /organisation/activation`, `POST /organisation/activation`) and the deletion operations
+    (#43). While it is
     `acceptance_renewal_required` (a new `terms` or `data_processing` version flagged `material`
     was published in the language of its latest acceptance), the same operations answer reason
     `organisation_acceptance_renewal_required`, with the same exceptions. The account-use rules
@@ -250,6 +252,128 @@ paths:
           $ref: "#/components/responses/MemberAccessRefused"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /organisation/data-deletion/preview:
+    get:
+      operationId: previewOrganisationDataDeletion
+      tags: [organisation]
+      summary: What a deletion of the organisation's data would remove now
+      description: >-
+        The counts per data class that `POST /organisation/data-deletion` would remove if it ran
+        now, for the confirmation step (#43). Nothing is deleted. Readable by every member, while
+        an acceptance is pending and after access has ended too.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataDeletionCounts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeletionMembersOnly"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /organisation/data-deletion:
+    post:
+      operationId: requestOrganisationDataDeletion
+      tags: [organisation]
+      summary: Request deletion of all the organisation's profile data
+      description: >-
+        Any member may request it (#43), with the organisation's name typed exactly as
+        confirmation (a mismatch answers 422 on `organisation_name`, without echoing the value).
+        The request is recorded `pending` and answered 202 at once; the deletion runs as a queue
+        job, never in the request. The job stops the organisation's running runs, deletes every
+        profile as `DELETE /runs/{id}` does, and deletes every identity chat of the organisation,
+        unconfirmed ones included, and every supplier identity record. It ends `completed` with
+        the counts per data class and the completion time, or `failed`; a failed request can be
+        followed by a new one, which completes the work. Kept: the organisation, its users,
+        sessions, invitations, acceptances, document versions, usage and LLM usage records, the
+        suppression list and the demo profiles. On completion the usage log records kind
+        `organisation_data_deleted` for the requester. While a request is `pending`, a second one
+        answers 409 `DeletionPending` with the pending request's id, and `POST /runs` and
+        `POST /identity-sessions` answer 409 `DeletionPending`. Allowed while an acceptance is
+        pending and after access has ended.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataDeletionCreate"
+      responses:
+        "202":
+          description: The request is recorded and queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataDeletionRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeletionMembersOnly"
+        "409":
+          $ref: "#/components/responses/DeletionPending"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /organisation/data-deletion/latest:
+    get:
+      operationId: getLatestOrganisationDataDeletion
+      tags: [organisation]
+      summary: The organisation's latest deletion request
+      description: >-
+        The most recent request of the member's organisation, whatever its status, readable by
+        every member (#43). 404 when the organisation has none. Never another organisation's
+        request.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The latest request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataDeletionRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeletionMembersOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /organisation/data-deletion/{id}:
+    get:
+      operationId: getOrganisationDataDeletion
+      tags: [organisation]
+      summary: The status of a deletion request
+      description: >-
+        `pending`, `completed` (with the counts per data class and the completion time) or
+        `failed` (#43). Another organisation's request answers 404.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataDeletionRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeletionMembersOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /organisation/activation:
     get:
       operationId: getOrganisationActivation
@@ -446,7 +570,8 @@ paths:
         An empty, whitespace-only or zero-width-only name, or an invalid website hint, answers 422
         with the field name. The first turn of the session is the disclosure; the agent's first
         proposal follows. When one or both registries are unreachable the agent says so in a
-        turn, never with an error response.
+        turn, never with an error response. While a deletion of the organisation's data is
+        pending (#43), a new session answers 409 `DeletionPending`.
       security:
         - sessionCookie: []
       requestBody:
@@ -466,6 +591,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/MembersOnly"
+        "409":
+          $ref: "#/components/responses/DeletionPending"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -669,7 +796,10 @@ paths:
         usage log (kind `run`). The limits are checked, and the quota slot taken, in the same
         transaction as the start, so that two simultaneous starts cannot both take the last slot.
         A run that ends `insufficient_sources`, or fails because the service is not fully
-        configured, releases its slot; so does a run paused on a dependency while it waits.
+        configured, releases its slot; so does a run paused on a dependency while it waits. A
+        deleted profile keeps its slot (#43). While a deletion of the organisation's data is
+        pending, a start answers 409 `DeletionPending`, checked under the same lock as the
+        limits.
       security:
         - sessionCookie: []
       requestBody:
@@ -705,6 +835,8 @@ paths:
                   - $ref: "#/components/schemas/OrganisationAcceptanceRequired"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DeletionPending"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -760,6 +892,41 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/MemberAccessRefused"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      operationId: deleteRun
+      tags: [runs]
+      summary: Delete a profile
+      description: >-
+        Any member of the organisation may delete any of its profiles (#43). A queued, running or
+        paused run is stopped and deleted: the worker writes nothing more for it, and a queued job
+        for it ends without doing any work. Deleted: the run's sources (redacted text included),
+        facts, assessment statements, buyer inputs (fit criteria and buyer context included),
+        collection failures and crawl-permission records; and its supplier identity record, with
+        the identity chats that led to it, when no other profile of the organisation uses that
+        record. The run stays as a deleted record with no supplier content and no identity link,
+        so that it still counts against the quota (`profiles_remaining` in `GET /organisation` does
+        not change) and its LLM usage records keep the run id. Afterwards the run is absent from
+        `GET /runs`, and every `/runs/{id}/…` operation, `PATCH /facts/{id}` and
+        `PATCH /assessment-statements/{id}` for its rows, and a `GET /comparison` naming it answer
+        404; a second deletion answers 404 too. Each deletion is recorded in the usage log (kind
+        `profile_deleted`, never a supplier name). Allowed while the organisation's renewed
+        acceptance or the member's own account-use rules are pending, and after access has ended:
+        this operation never answers `OrganisationAcceptanceRequired` or `AccountRulesNotAccepted`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "204":
+          description: The profile is deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeletionMembersOnly"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -2522,6 +2689,35 @@ components:
                 detail: >-
                   Your organisation must accept the new version of its documents to continue.
                 reason: organisation_acceptance_renewal_required
+    DeletionMembersOnly:
+      description: >-
+        Hosted instance only: the signed-in user is an administrator, and deleting profile data
+        is for the members of the organisation only (#43, #203). Answered before the resource is
+        looked up. The deletion operations answer nothing else with 403: a member is never refused
+        because an acceptance is pending (`OrganisationAcceptanceRequired`,
+        `AccountRulesNotAccepted`), so that they can always delete their data.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MembersOnly"
+          example:
+            detail: Profile content is visible to the members of the organisation only.
+            reason: members_only
+    DeletionPending:
+      description: >-
+        A deletion of the organisation's data is pending (#43): no new run, identity chat or
+        deletion request is accepted until it completes or fails. `request_id` is the pending
+        request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DeletionPending"
+          example:
+            detail: >-
+              A deletion of your organisation's data is in progress. Try again once it has
+              finished.
+            reason: deletion_pending
+            request_id: 3f2b8c1e-9a4d-4f6b-8e2a-1c5d7e9f0a3b
     Forbidden:
       description: Signed in, but this operation is for administrators only.
       content:
@@ -2858,6 +3054,94 @@ components:
             `organisation_acceptance_renewal_required`: it is `acceptance_renewal_required`.
           type: string
           enum: [organisation_not_activated, organisation_acceptance_renewal_required]
+    DeletionPending:
+      type: object
+      additionalProperties: false
+      required: [detail, reason, request_id]
+      properties:
+        detail:
+          type: string
+        reason:
+          type: string
+          enum: [deletion_pending]
+        request_id:
+          description: The pending deletion request (`GET /organisation/data-deletion/{id}`).
+          type: string
+          format: uuid
+    DataDeletionCounts:
+      description: >-
+        Counts per data class (#43): what a deletion would remove now (preview), or what it
+        removed (completed request). `profiles` counts the profiles deleted; each stays as a
+        deleted record that counts against the quota.
+      type: object
+      additionalProperties: false
+      required:
+        [profiles, source_documents, facts, assessment_statements, buyer_inputs, identity_chats]
+      properties:
+        profiles:
+          type: integer
+          minimum: 0
+        source_documents:
+          type: integer
+          minimum: 0
+        facts:
+          type: integer
+          minimum: 0
+        assessment_statements:
+          type: integer
+          minimum: 0
+        buyer_inputs:
+          description: Buyer fields, fit criteria and buyer context.
+          type: integer
+          minimum: 0
+        identity_chats:
+          description: Identity chats, unconfirmed ones included.
+          type: integer
+          minimum: 0
+    DataDeletionCreate:
+      type: object
+      additionalProperties: false
+      required: [organisation_name]
+      properties:
+        organisation_name:
+          description: >-
+            The organisation's name, typed exactly as confirmation (case and spaces included).
+          type: string
+          minLength: 1
+          maxLength: 200
+    DataDeletionRequest:
+      description: >-
+        A request to delete the organisation's data (#43). Holds no supplier content.
+      type: object
+      additionalProperties: false
+      required:
+        [id, status, requested_by, requested_by_email, requested_at, completed_at, counts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        requested_by:
+          description: The requesting member; null once their account is gone.
+          type: [string, "null"]
+          format: uuid
+        requested_by_email:
+          description: The requesting member's email; null once their account is gone.
+          type: [string, "null"]
+        requested_at:
+          type: string
+          format: date-time
+        completed_at:
+          description: When the deletion completed; null while `pending` and when `failed`.
+          type: [string, "null"]
+          format: date-time
+        counts:
+          description: What was deleted; null while `pending` and when `failed`.
+          oneOf:
+            - $ref: "#/components/schemas/DataDeletionCounts"
+            - type: "null"
     DocumentKind:
       type: string
       enum: [terms, data_processing, account_rules, privacy_notice, legal_notices]
@@ -4634,8 +4918,8 @@ components:
           type: [integer, "null"]
         profiles_remaining:
           description: >-
-            Profile runs that may still start: the quota minus the runs that count against it,
-            never below 0. Null when the quota is unlimited.
+            Profile runs that may still start: the quota minus the runs that count against it
+            (deleted profiles included, #43), never below 0. Null when the quota is unlimited.
           type: [integer, "null"]
         run_refusal_reason:
           description: >-
