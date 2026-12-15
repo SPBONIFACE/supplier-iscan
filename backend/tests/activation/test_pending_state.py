@@ -31,7 +31,7 @@ from tests.activation.support import (
 )
 from tests.auth_support import send_with_session
 from tests.documents.support import accept, publish, published_id
-from tests.documents.test_enforcement import member_routes
+from tests.documents.test_enforcement import is_deletion, member_routes
 from tests.factories import create_invitation, create_organisation, create_session, create_user
 from tests.support import make_client
 
@@ -68,7 +68,7 @@ def test_every_member_endpoint_refuses_a_member_of_an_organisation_that_is_not_a
     checked = []
 
     for method, path in member_routes(client):
-        if (method, path) in EXEMPT:
+        if (method, path) in EXEMPT or is_deletion(method, path):
             continue
         response = send_with_session(client, method, path, token, json={})
         assert response.status_code == 403, (method, path, response.status_code)

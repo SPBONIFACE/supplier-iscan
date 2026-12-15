@@ -38,6 +38,14 @@ EXEMPT = {
 }
 
 
+def is_deletion(method: str, path: str) -> bool:
+    """A deletion operation (#43): reachable while any acceptance is pending (its own tests are
+    in tests/deletion). `path` is concrete, as `member_routes` gives it."""
+    return path.startswith("/organisation/data-deletion") or (
+        method == "DELETE" and path.startswith("/runs/")
+    )
+
+
 def member_routes(client: TestClient) -> Iterator[tuple[str, str]]:
     """Every (method, concrete path) of a member endpoint: organisation-scoped or own-account."""
     for route in routes_of(client.app.routes):  # type: ignore[attr-defined]
@@ -80,7 +88,7 @@ def test_every_member_endpoint_refuses_a_member_who_has_not_accepted(
     checked = []
 
     for method, path in member_routes(client):
-        if (method, path) in EXEMPT:
+        if (method, path) in EXEMPT or is_deletion(method, path):
             continue
         response = send_with_session(client, method, path, token, json={})
         assert response.status_code == 403, (method, path, response.status_code)

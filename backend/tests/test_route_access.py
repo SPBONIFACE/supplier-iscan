@@ -18,7 +18,11 @@ from app.auth.access import OWN_ACCOUNT, PUBLIC, own_account_endpoint, public_en
 from app.auth.dependencies import CurrentPrincipal, require_administrator, require_session
 from app.config import Settings
 from app.main import create_app
-from app.organisations.scope import OrganisationScoped, require_organisation_scope
+from app.organisations.scope import (
+    OrganisationScoped,
+    require_deletion_scope,
+    require_organisation_scope,
+)
 from tests.support import LOCAL_ORIGIN
 
 ORGANISATION_ID = "organisation_id"
@@ -59,7 +63,8 @@ def access_of(route: RouteContext) -> str | None:
     calls = set(_calls(route.dependant))
     if require_administrator in calls:
         return "administrator"
-    if require_organisation_scope in calls:
+    # The deletion endpoints (#43) are organisation-scoped on the session alone.
+    if require_organisation_scope in calls or require_deletion_scope in calls:
         return "organisation"
     if public_endpoint in calls and require_session not in calls:
         return "public"
@@ -104,6 +109,8 @@ def test_member_api_routes_use_the_organisation_scope() -> None:
     }
 
     assert access["/organisation"] == "organisation"
+    assert access["/organisation/data-deletion"] == "organisation"
+    assert access["/organisation/data-deletion/{id}"] == "organisation"
     assert access["/health"] == "public"
     assert access["/auth/login"] == "public"
     assert access["/auth/me"] == "own account"
