@@ -41,7 +41,7 @@ from fastapi import Depends
 from sqlalchemy import Delete, Select, Update, delete, select, update
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import CurrentPrincipal, Principal
+from app.auth.dependencies import CurrentPrincipal, Principal, SessionPrincipal
 from app.config import Settings
 from app.errors import RunRefusedError, not_found, parse_resource_id
 from app.models import OrganisationOwned
@@ -64,7 +64,13 @@ class OrganisationScope:
         return self.principal.organisation_id
 
     def select(self, model: type[Owned]) -> Select[tuple[Owned]]:
-        return select(model).where(model.organisation_id == self.organisation_id)
+        query = select(model).where(model.organisation_id == self.organisation_id)
+        # A deleted profile (#43) stays as a record for the quota and the cost records, but no
+        # member endpoint sees it: every lookup answers the one 404, every list omits it.
+        deleted_at = getattr(model, "deleted_at", None)
+        if deleted_at is not None:
+            query = query.where(deleted_at.is_(None))
+        return query
 
     def update(self, model: type[Owned]) -> Update:
         return update(model).where(model.organisation_id == self.organisation_id)
@@ -124,3 +130,21 @@ def require_member_content_scope(
 # Type of an endpoint parameter for an endpoint that reads or writes profile content, or starts
 # work on it: the organisation scope, and 403 `MembersOnly` for a hosted administrator.
 MemberContentScoped = Annotated[OrganisationScope, Depends(require_member_content_scope)]
+
+
+def require_deletion_scope(
+    principal: SessionPrincipal, settings: CurrentSettings
+) -> OrganisationScope:
+    """The organisation scope of the deletion endpoints (#43): like `MemberContentScoped` (403
+    `members_only` for a hosted administrator, before any lookup), but on the session alone, so
+    that a member can delete a profile or request deletion of the organisation's data while the
+    organisation's renewed acceptance or their own account-use rules are pending (spec, Security
+    model; owner decision 1, 15 Dec 2026). Access having ended refuses new runs only."""
+    if content_hidden_from(principal, settings):
+        raise RunRefusedError(MEMBERS_ONLY_REASON, MEMBERS_ONLY)
+    return OrganisationScope(principal)
+
+
+# Type of an endpoint parameter for a deletion endpoint (`DELETE /runs/{id}`,
+# `/organisation/data-deletion`): the organisation scope, 403 `members_only` only.
+DeletionScoped = Annotated[OrganisationScope, Depends(require_deletion_scope)]

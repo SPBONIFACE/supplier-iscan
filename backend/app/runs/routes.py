@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
@@ -21,6 +21,7 @@ from app.buyer.values import run_criteria, stored
 from app.config import Settings
 from app.crawl.store import excluded_sources
 from app.db import DbSession, utc_now
+from app.deletion.service import Actor, delete_profile
 from app.errors import not_found
 from app.extraction.settings import load_extraction_settings
 from app.limits.partial import RECOMMENDATIONS
@@ -38,6 +39,7 @@ from app.models import (
 from app.models.buyer import BUYER_CONTEXT
 from app.models.runs import FINISHED_STATUSES
 from app.organisations.scope import (
+    DeletionScoped,
     MemberContentScoped,
     OrganisationScope,
     OrganisationScoped,
@@ -530,7 +532,9 @@ def start_run(
     request: Request,
     background: BackgroundTasks,
 ) -> RunOut:
-    identity = scope.get(db, SupplierIdentity, body.identity_id)
+    # Locked, so that a profile deletion removing this identity at the same moment (#43) either
+    # finishes first (404 here) or waits for this run, which then keeps the identity.
+    identity = scope.get(db, SupplierIdentity, body.identity_id, for_update=True)
     if identity.confirmed_at is None:
         # Same answer as an unknown identity: only a confirmed identity starts a run.
         raise not_found()
@@ -597,6 +601,17 @@ def list_runs(scope: OrganisationScoped, db: DbSession, request: Request) -> Run
 @router.get("/{id}", response_model=RunOut)
 def get_run(id: str, scope: OrganisationScoped, db: DbSession, request: Request) -> RunOut:
     return _one(db, scope, scope.get(db, ProfileRun, id), hide_names(request, scope))
+
+
+@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_run(id: str, scope: DeletionScoped, db: DbSession) -> Response:
+    """Delete a profile (#43): its content goes, the run stays as a deleted record that still
+    counts against the quota. A queued, running or paused run is stopped first. Allowed while an
+    acceptance is pending and after access has ended (`DeletionScoped`)."""
+    # Locked and read without deleted runs: a second deletion, even a simultaneous one, is a 404.
+    run = scope.get(db, ProfileRun, id, for_update=True)
+    delete_profile(db, run.id, Actor(scope.organisation_id, scope.principal.user_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{id}/sources", response_model=SourceListOut)

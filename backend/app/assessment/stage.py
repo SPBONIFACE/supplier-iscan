@@ -400,8 +400,8 @@ def _ask_safely(
 def load_run(database: Database, run_id: uuid.UUID, people: set[str]) -> RunData | None:
     with database.session() as db:
         run = db.get(ProfileRun, run_id)
-        if run is None:
-            return None
+        if run is None or run.deleted_at is not None:
+            return None  # a deleted profile (#43): a queued drafting job does nothing
         identity = db.scalar(select(SupplierIdentity).where(SupplierIdentity.id == run.identity_id))
         language = db.scalar(
             select(IdentitySession.profile_language)

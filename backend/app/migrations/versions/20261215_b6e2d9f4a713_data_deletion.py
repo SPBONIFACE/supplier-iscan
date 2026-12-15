@@ -100,8 +100,8 @@ def upgrade() -> None:
     )
 
     op.execute(
-        f"""
-        CREATE FUNCTION {_FUNCTION}() RETURNS trigger LANGUAGE plpgsql AS $$
+        """
+        CREATE FUNCTION refuse_rows_of_deleted_run() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE
             run_deleted_at timestamptz;
         BEGIN
@@ -127,7 +127,9 @@ def downgrade() -> None:
         op.execute(f"DROP TRIGGER {_trigger(table)} ON {table}")
     op.execute(f"DROP FUNCTION {_FUNCTION}()")
 
-    op.execute(f"DELETE FROM usage_events WHERE kind IN ({_NEW_KINDS})")
+    op.execute(
+        "DELETE FROM usage_events WHERE kind IN ('profile_deleted', 'organisation_data_deleted')"
+    )
     op.drop_constraint(op.f("ck_usage_events_kind"), "usage_events", type_="check")
     op.create_check_constraint(op.f("ck_usage_events_kind"), "usage_events", f"kind IN ({_KINDS})")
 
