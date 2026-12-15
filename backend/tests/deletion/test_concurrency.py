@@ -24,7 +24,7 @@ from app.suppression import job as suppression_job
 from app.suppression.job import SUPPRESSION_JOB, recheck_run
 from app.worker import work_once
 from tests.auth_support import send_with_session
-from tests.deletion.completeness import assert_profile_deleted, linked_rows
+from tests.deletion.completeness import assert_profile_deleted
 from tests.deletion.support import Profile, full_profile
 from tests.factories import create_organisation, create_session, create_user
 from tests.runs_support import work
@@ -249,28 +249,36 @@ def test_a_write_that_comes_first_is_removed_by_the_deletion_that_waits_for_it(
 
 
 def _third_party_source(engine: Engine, profile: Profile, organisation_id: uuid.UUID) -> None:
-    """A source on another site, already emptied, and a fact citing it with no value: the
-    suppression job then changes nothing before it records the exclusion."""
+    """A source on another site with its text, and a fact citing it with a value: the suppression
+    job empties the one and clears the other (and so holds their row locks) before it records the
+    exclusion (QA D1)."""
+    url = f"https://{THIRD_PARTY}/article"
     with Session(engine) as db:
-        db.add_all(
-            [
-                Source(
-                    organisation_id=organisation_id,
-                    run_id=profile.run_id,
-                    url=f"https://{THIRD_PARTY}/article",
-                    fetched_at=datetime(2026, 12, 2, tzinfo=UTC),
-                    content_type="text/html",
-                    redacted_text="",
-                ),
-                Fact(
-                    organisation_id=organisation_id,
-                    run_id=profile.run_id,
-                    section="company_overview",
-                    field="headcount",
-                    status="not_found",
-                    source_url=f"https://{THIRD_PARTY}/article",
-                ),
-            ]
+        source = Source(
+            organisation_id=organisation_id,
+            run_id=profile.run_id,
+            url=url,
+            fetched_at=datetime(2026, 12, 2, tzinfo=UTC),
+            content_type="text/html",
+            redacted_text="An article about the plant.",
+        )
+        db.add(source)
+        db.flush()
+        db.add(
+            Fact(
+                organisation_id=organisation_id,
+                run_id=profile.run_id,
+                section="company_overview",
+                field="headcount",
+                status="proposed",
+                value="250",
+                quote="An article about the plant.",
+                source_id=source.id,
+                source_url=url,
+                source_type="third_party",
+                publisher=THIRD_PARTY,
+                fetched_at=datetime(2026, 12, 2, tzinfo=UTC),
+            )
         )
         db.commit()
 
@@ -286,53 +294,110 @@ def _entry(engine: Engine, enqueue: bool) -> uuid.UUID:
         return entry.id
 
 
-def _delete_before_the_exclusion_is_recorded(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _pause_before_the_exclusion(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any]:
+    """The suppression code stops right before it records the exclusion, with its source and fact
+    changes written (row locks held); it goes on when `go` is set."""
+    ready, go = threading.Event(), threading.Event()
     original = suppression_job._record_exclusion
 
-    def racing(db: Session, run_id: uuid.UUID, organisation_id: uuid.UUID, *rest: Any) -> bool:
-        with Session(engine) as other:
-            delete_profile(other, run_id, Actor(organisation_id))
-        return original(db, run_id, organisation_id, *rest)
+    def paused(db: Session, *args: Any) -> bool:
+        db.flush()
+        ready.set()
+        go.wait(10)
+        return original(db, *args)
 
-    monkeypatch.setattr(suppression_job, "_record_exclusion", racing)
+    monkeypatch.setattr(suppression_job, "_record_exclusion", paused)
+    return ready, go
 
 
-def test_a_suppression_job_racing_the_deletion_retries_and_creates_no_row(
-    engine: Engine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+def _delete_while_paused(
+    client: TestClient, token: str, profile: Profile, ready: Any, go: Any, writer: Any
+) -> Any:
+    """The suppression code (`writer`) runs to the pause; a profile deletion arrives; then the
+    suppression code goes on. Before QA D1 was fixed, PostgreSQL ended this in a deadlock."""
+    writer_thread, writer_result = _in_thread(writer)
+    assert ready.wait(10)
+    deleter, deleted = _in_thread(
+        lambda: send_with_session(client, "DELETE", f"/runs/{profile.run_id}", token)
+    )
+    deleter.join(WAIT)
+    assert deleter.is_alive(), "the deletion did not wait for the suppression job"
+    go.set()
+    writer_thread.join(20)
+    deleter.join(20)
+    assert not writer_thread.is_alive() and not deleter.is_alive()
+    response = deleted["value"]
+    assert response.status_code == 204, response.text
+    return writer_result.get("value")
+
+
+def test_a_suppression_job_racing_the_deletion_completes_and_the_deletion_waits(
+    client: TestClient, engine: Engine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    organisation_id = create_organisation(engine)
+    token = _member(engine, organisation_id)
+    profile = full_profile(engine, organisation_id)
+    _third_party_source(engine, profile, organisation_id)
+    entry_id = _entry(engine, enqueue=True)
+    ready, go = _pause_before_the_exclusion(monkeypatch)
+
+    _delete_while_paused(client, token, profile, ready, go, lambda: work(engine, settings))
+
+    # The job finished in its first attempt (no deadlock victim, no retry), and the deletion that
+    # waited for it removed what it wrote.
+    with Session(engine) as db:
+        jobs = [(job.kind, job.state, job.attempts) for job in db.scalars(select(Job))]
+        entry = db.get(SuppressionEntry, entry_id)
+        assert entry is not None
+        assert (entry.redaction_status, entry.redaction_profiles_affected) == ("completed", 1)
+    assert jobs == [(SUPPRESSION_JOB, "done", 1)]
+    assert_profile_deleted(engine, [profile.run_id], [profile.identity_id], profile.needles)
+
+
+def test_the_end_of_run_recheck_racing_the_deletion_completes_and_the_deletion_waits(
+    client: TestClient,
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    organisation_id = create_organisation(engine)
+    token = _member(engine, organisation_id)
+    profile = full_profile(engine, organisation_id)
+    _third_party_source(engine, profile, organisation_id)
+    _entry(engine, enqueue=False)
+    ready, go = _pause_before_the_exclusion(monkeypatch)
+
+    _delete_while_paused(
+        client,
+        token,
+        profile,
+        ready,
+        go,
+        lambda: recheck_run(Database(None, engine), profile.run_id),
+    )
+
+    assert "suppression re-check failed" not in caplog.text
+    assert "suppression re-check changed the run" in caplog.text
+    assert_profile_deleted(engine, [profile.run_id], [profile.identity_id], profile.needles)
+
+
+def test_a_suppression_job_after_the_deletion_finds_nothing(
+    engine: Engine, settings: Settings
 ) -> None:
     organisation_id = create_organisation(engine)
     profile = full_profile(engine, organisation_id)
     _third_party_source(engine, profile, organisation_id)
     entry_id = _entry(engine, enqueue=True)
-    _delete_before_the_exclusion_is_recorded(engine, monkeypatch)
+    with Session(engine) as db:
+        delete_profile(db, profile.run_id, Actor(organisation_id))
 
-    assert work(engine, settings) is True  # the insert is refused: the attempt is retried
-    assert _jobs(engine) == [(SUPPRESSION_JOB, "queued")]
-    monkeypatch.undo()
-    assert work(engine, settings) is True  # the retry finds nothing left of the profile
+    assert work(engine, settings) is True
 
-    assert _jobs(engine) == [(SUPPRESSION_JOB, "done")]
     with Session(engine) as db:
         entry = db.get(SuppressionEntry, entry_id)
         assert entry is not None
         assert (entry.redaction_status, entry.redaction_profiles_affected) == ("completed", 0)
-    assert_profile_deleted(engine, [profile.run_id], [profile.identity_id], profile.needles)
-
-
-def test_the_end_of_run_recheck_racing_the_deletion_creates_no_row(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    organisation_id = create_organisation(engine)
-    profile = full_profile(engine, organisation_id)
-    _third_party_source(engine, profile, organisation_id)
-    _entry(engine, enqueue=False)
-    _delete_before_the_exclusion_is_recorded(engine, monkeypatch)
-
-    recheck_run(Database(None, engine), profile.run_id)  # logged, never raised
-
-    assert linked_rows(engine, [profile.run_id], [profile.identity_id]) == {}
     assert_profile_deleted(engine, [profile.run_id], [profile.identity_id], profile.needles)
 
 
