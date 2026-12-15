@@ -565,7 +565,8 @@ def list_runs(scope: OrganisationScoped, db: DbSession, request: Request) -> Run
         scope.select(ProfileRun).order_by(ProfileRun.created_at.desc()).limit(LIST_LIMIT)
     ).all()
     hidden = hide_names(request, scope)
-    identities = {
+    # Keyed by the runs' `identity_id`, which is null only for a deleted run (never listed).
+    identities: dict[uuid.UUID | None, SupplierIdentity] = {
         identity.id: identity
         for identity in db.scalars(
             select(SupplierIdentity).where(

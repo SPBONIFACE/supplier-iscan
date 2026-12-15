@@ -78,7 +78,8 @@ def get_comparison(
     if len(found) != len(ids):
         raise not_found()
 
-    identities = {
+    # Keyed by the runs' `identity_id`, which is null only for a deleted run (never found here).
+    identities: dict[uuid.UUID | None, SupplierIdentity] = {
         identity.id: identity
         for identity in db.scalars(
             select(SupplierIdentity).where(
