@@ -293,8 +293,9 @@ paths:
         sessions, invitations, acceptances, document versions, usage and LLM usage records, the
         suppression list and the demo profiles. On completion the usage log records kind
         `organisation_data_deleted` for the requester. While a request is `pending`, a second one
-        answers 409 `DeletionPending` with the pending request's id, and `POST /runs` and
-        `POST /identity-sessions` answer 409 `DeletionPending`. Allowed while an acceptance is
+        answers 409 `DeletionPending` with the pending request's id, and `POST /runs`,
+        `POST /identity-sessions` and `POST /identity-sessions/{id}/confirm` answer 409
+        `DeletionPending`. Allowed while an acceptance is
         pending and after access has ended.
       security:
         - sessionCookie: []
@@ -749,7 +750,9 @@ paths:
       summary: Confirm one candidate; this stores the identity record
       description: >-
         The only way a session ends. A second confirmation answers 409. `natural_person` is set
-        when the legal form is a sole trader or another natural-person business.
+        when the legal form is a sole trader or another natural-person business. While a
+        deletion of the organisation's data is pending (#43), a confirmation answers 409
+        `DeletionPending` and stores nothing.
       security:
         - sessionCookie: []
       parameters:
@@ -779,7 +782,15 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          description: >-
+            The identity is already confirmed (`Error`), or a deletion of the organisation's data
+            is pending (`DeletionPending`, #43).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/DeletionPending"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -2705,9 +2716,9 @@ components:
             reason: members_only
     DeletionPending:
       description: >-
-        A deletion of the organisation's data is pending (#43): no new run, identity chat or
-        deletion request is accepted until it completes or fails. `request_id` is the pending
-        request.
+        A deletion of the organisation's data is pending (#43): no new run, identity chat,
+        identity confirmation or deletion request is accepted until it completes or fails.
+        `request_id` is the pending request.
       content:
         application/json:
           schema:

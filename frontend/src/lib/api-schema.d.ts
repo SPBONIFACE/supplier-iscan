@@ -155,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * Request deletion of all the organisation's profile data
-         * @description Any member may request it (#43), with the organisation's name typed exactly as confirmation (a mismatch answers 422 on `organisation_name`, without echoing the value). The request is recorded `pending` and answered 202 at once; the deletion runs as a queue job, never in the request. The job stops the organisation's running runs, deletes every profile as `DELETE /runs/{id}` does, and deletes every identity chat of the organisation, unconfirmed ones included, and every supplier identity record. It ends `completed` with the counts per data class and the completion time, or `failed`; a failed request can be followed by a new one, which completes the work. Kept: the organisation, its users, sessions, invitations, acceptances, document versions, usage and LLM usage records, the suppression list and the demo profiles. On completion the usage log records kind `organisation_data_deleted` for the requester. While a request is `pending`, a second one answers 409 `DeletionPending` with the pending request's id, and `POST /runs` and `POST /identity-sessions` answer 409 `DeletionPending`. Allowed while an acceptance is pending and after access has ended.
+         * @description Any member may request it (#43), with the organisation's name typed exactly as confirmation (a mismatch answers 422 on `organisation_name`, without echoing the value). The request is recorded `pending` and answered 202 at once; the deletion runs as a queue job, never in the request. The job stops the organisation's running runs, deletes every profile as `DELETE /runs/{id}` does, and deletes every identity chat of the organisation, unconfirmed ones included, and every supplier identity record. It ends `completed` with the counts per data class and the completion time, or `failed`; a failed request can be followed by a new one, which completes the work. Kept: the organisation, its users, sessions, invitations, acceptances, document versions, usage and LLM usage records, the suppression list and the demo profiles. On completion the usage log records kind `organisation_data_deleted` for the requester. While a request is `pending`, a second one answers 409 `DeletionPending` with the pending request's id, and `POST /runs`, `POST /identity-sessions` and `POST /identity-sessions/{id}/confirm` answer 409 `DeletionPending`. Allowed while an acceptance is pending and after access has ended.
          */
         post: operations["requestOrganisationDataDeletion"];
         delete?: never;
@@ -376,7 +376,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm one candidate; this stores the identity record
-         * @description The only way a session ends. A second confirmation answers 409. `natural_person` is set when the legal form is a sole trader or another natural-person business.
+         * @description The only way a session ends. A second confirmation answers 409. `natural_person` is set when the legal form is a sole trader or another natural-person business. While a deletion of the organisation's data is pending (#43), a confirmation answers 409 `DeletionPending` and stores nothing.
          */
         post: operations["confirmIdentity"];
         delete?: never;
@@ -2357,7 +2357,7 @@ export interface components {
                 "application/json": components["schemas"]["MembersOnly"];
             };
         };
-        /** @description A deletion of the organisation's data is pending (#43): no new run, identity chat or deletion request is accepted until it completes or fails. `request_id` is the pending request. */
+        /** @description A deletion of the organisation's data is pending (#43): no new run, identity chat, identity confirmation or deletion request is accepted until it completes or fails. `request_id` is the pending request. */
         DeletionPending: {
             headers: {
                 [name: string]: unknown;
@@ -3070,7 +3070,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["MembersOnly"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            /** @description The identity is already confirmed (`Error`), or a deletion of the organisation's data is pending (`DeletionPending`, #43). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["DeletionPending"];
+                };
+            };
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
