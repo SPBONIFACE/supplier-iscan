@@ -5,9 +5,15 @@
 // from the owner's content file (src/content/acceptance-text.json), never from code.
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { ACCOUNT_RULES_PATH, homePath, requiredGate, safeNext } from "../auth/paths";
+import {
+  ACCOUNT_RULES_PATH,
+  homePath,
+  ORGANISATION_PATH,
+  requiredGate,
+  safeNext,
+} from "../auth/paths";
 import { DocumentDownload } from "../components/DocumentDownload";
 import { Button, LoadingIndicator, MessageBanner } from "../components/ui";
 import { acceptanceText } from "../content/acceptanceText";
@@ -132,6 +138,16 @@ export function AccountRulesPage() {
     </Button>
   );
 
+  // "Data and access" stays reachable while the member is held here (#250); the route guard lets a
+  // gated member open it, and only it.
+  const organisationLink = (
+    <p>
+      <Link className="btn btn-text" to={ORGANISATION_PATH}>
+        {t("nav.organisation")}
+      </Link>
+    </p>
+  );
+
   if (load.state === "loading") {
     return (
       <div className="center acceptance">
@@ -155,6 +171,7 @@ export function AccountRulesPage() {
           </p>
         </MessageBanner>
         <p className="form-actions">{signOutButton}</p>
+        {organisationLink}
       </div>
     );
   }
@@ -184,6 +201,7 @@ export function AccountRulesPage() {
           ) : null}
           {signOutButton}
         </div>
+        {organisationLink}
       </div>
     );
   }
@@ -248,6 +266,7 @@ export function AccountRulesPage() {
           )}
           {signOutButton}
         </div>
+        {organisationLink}
       </form>
     </div>
   );

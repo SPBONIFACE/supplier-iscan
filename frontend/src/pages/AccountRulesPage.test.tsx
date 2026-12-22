@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   acceptAccountRules: vi.fn(),
   getOrganisationActivation: vi.fn(),
   activateOrganisation: vi.fn(),
+  getLatestOrganisationDataDeletion: vi.fn(),
 }));
 
 vi.mock("../lib/api", () => ({ api: mocks, setUnauthorizedHandler: vi.fn() }));
@@ -282,6 +283,42 @@ describe("account-use rules screen", () => {
     ).toBeTruthy();
     expect(mocks.getCurrentDocument).toHaveBeenCalledWith("account_rules", "fr");
     expect(await screen.findByRole("button", { name: "Accepter et continuer" })).toBeTruthy();
+  });
+});
+
+describe("link to Organisation from the account-use rules (#250)", () => {
+  const organisationLink = () => screen.getByRole("link", { name: "Organisation" });
+
+  for (const language of ["en", "fr"] as const) {
+    it(`shows the link on the first-acceptance and renewal forms in ${language}`, async () => {
+      await i18n.changeLanguage(language);
+      const first = renderApp("/account-rules");
+      await screen.findByRole("checkbox");
+      expect(organisationLink().getAttribute("href")).toBe("/organisation");
+      first.unmount();
+
+      mocks.getCurrentUser.mockResolvedValue(ok(mustRenew));
+      renderApp("/account-rules");
+      await screen.findByRole("checkbox");
+      expect(organisationLink().getAttribute("href")).toBe("/organisation");
+    });
+  }
+
+  it("comes after the main action in the tab order and opens /organisation", async () => {
+    mocks.getOrganisation.mockResolvedValue(fail("unavailable", 503));
+    mocks.getLatestOrganisationDataDeletion.mockResolvedValue(fail("not_found", 404));
+    const user = userEvent.setup();
+    renderApp("/account-rules");
+    await user.click(await screen.findByRole("checkbox"));
+    await user.tab();
+    expect(document.activeElement).toBe(acceptButton());
+    await user.tab(); // sign out
+    await user.tab();
+    expect(document.activeElement).toBe(organisationLink());
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    expect(where()).toBe("/organisation");
+    expect(mocks.acceptAccountRules).not.toHaveBeenCalled();
   });
 });
 
