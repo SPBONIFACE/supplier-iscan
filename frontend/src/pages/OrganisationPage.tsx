@@ -208,17 +208,20 @@ export function OrganisationPage() {
         </section>
       ) : null}
 
-      <section className="sect" aria-labelledby="access-h">
-        <h2 id="access-h">{t("deletion.organisation.access")}</h2>
-        {access.kind === "loading" ? <LoadingIndicator /> : null}
-        {access.kind === "ready" ? <AccessDetails organisation={access.organisation} /> : null}
-        {access.kind === "pending" || (access.kind === "error" && gated) ? (
-          <p className="prose">{t("deletion.organisation.accessPending")}</p>
-        ) : null}
-        {access.kind === "error" && !gated ? (
-          <p className="prose">{t("deletion.organisation.accessLoadError")}</p>
-        ) : null}
-      </section>
+      {/* A hosted administrator sees the members-only message only. */}
+      {latest.kind === "members_only" ? null : (
+        <section className="sect" aria-labelledby="access-h">
+          <h2 id="access-h">{t("deletion.organisation.access")}</h2>
+          {access.kind === "loading" ? <LoadingIndicator /> : null}
+          {access.kind === "ready" ? <AccessDetails organisation={access.organisation} /> : null}
+          {access.kind === "pending" || (access.kind === "error" && gated) ? (
+            <p className="prose">{t("deletion.organisation.accessPending")}</p>
+          ) : null}
+          {access.kind === "error" && !gated ? (
+            <p className="prose">{t("deletion.organisation.accessLoadError")}</p>
+          ) : null}
+        </section>
+      )}
 
       {latest.kind === "none" || (request && request.status !== "pending") ? (
         <section className="sect" aria-labelledby="delete-h">
@@ -323,7 +326,16 @@ function RequestDialog({
   const [mismatch, setMismatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const focusField = useRef(false);
   const whyId = useId();
+
+  // After a 422, the field is focused once it carries aria-invalid and its error message.
+  useEffect(() => {
+    if (mismatch && focusField.current) {
+      focusField.current = false;
+      field.current?.focus();
+    }
+  }, [mismatch]);
 
   useEffect(() => {
     let live = true;
@@ -362,8 +374,9 @@ function RequestDialog({
     setBusy(false);
     if (result.kind === "unauthorized") return; // the app sends the member to sign in
     if (result.kind === "validation") {
+      // The alert below announces the error; the field takes the focus once it is marked invalid.
+      focusField.current = true;
       setMismatch(true);
-      field.current?.focus();
       return;
     }
     setError(
@@ -415,6 +428,11 @@ function RequestDialog({
                   spellCheck={false}
                 />
               </form>
+              {/* Always present, so that the error is announced when it appears, whether the
+                  request was sent with Enter in the field or with the button. */}
+              <p className="vh" role="alert">
+                {mismatch ? t("deletion.organisation.mismatch") : ""}
+              </p>
             </>
           ) : null}
           {error ? (

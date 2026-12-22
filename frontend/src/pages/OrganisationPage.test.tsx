@@ -54,6 +54,9 @@ const request = (changes: Partial<DataDeletionRequest> = {}): DataDeletionReques
 const completed = (changes: Partial<DataDeletionRequest> = {}) =>
   request({ status: "completed", completed_at: "2026-10-28T11:03:00Z", counts, ...changes });
 
+const MISMATCH =
+  "Error: the name does not match the organisation's name. Type it exactly, with its capitals and spaces.";
+
 const requestButton = () => screen.getByRole("button", { name: "Request deletion of all data…" });
 
 beforeEach(() => {
@@ -314,9 +317,10 @@ describe("Data and access, request and progress", () => {
       await within(dialog).findByLabelText("Type the organisation name to confirm"),
       "Corvane Group{Enter}",
     );
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+    const message = await within(dialog).findByText(
       "Error: the deletion could not be requested. Nothing was deleted. Try again in a few minutes.",
     );
+    expect(message.closest("[role=alert]")).toBeTruthy();
   });
 });
 
@@ -360,11 +364,45 @@ describe("Data and access while an acceptance is pending", () => {
     expect(mocks.requestOrganisationDataDeletion).toHaveBeenCalledWith("Corvane Grp");
     await waitFor(() => expect(document.activeElement).toBe(field));
     expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(
-      within(dialog).getByText(
-        "Error: the name does not match the organisation's name. Type it exactly, with its capitals and spaces.",
-      ).id,
-    ).toBe(field.getAttribute("aria-describedby")?.split(" ")[0]);
+    const fieldError = dialog.querySelector(".errmsg") as HTMLElement;
+    expect(fieldError.textContent).toBe(MISMATCH);
+    expect(fieldError.id).toBe(field.getAttribute("aria-describedby")?.split(" ")[0]);
+    // Enter keeps the focus in the field, so the error must reach screen readers through an alert.
+    expect(within(dialog).getByRole("alert").textContent).toBe(MISMATCH);
+  });
+
+  it("announces the name mismatch when the request is sent with the button, and focuses the invalid field", async () => {
+    mocks.getCurrentUser.mockResolvedValue(
+      ok({ ...member, organisation_acceptance_required: "renewal" }),
+    );
+    mocks.getOrganisation.mockResolvedValue({
+      ...fail("refused", 403),
+      accessReason: "organisation_acceptance_renewal_required",
+    });
+    mocks.requestOrganisationDataDeletion.mockResolvedValue(
+      fail("validation", 422, [{ field: "organisation_name", message: "Does not match." }]),
+    );
+    const user = userEvent.setup();
+    renderApp("/organisation");
+    await user.click(await screen.findByRole("button", { name: "Request deletion of all data…" }));
+    const dialog = await screen.findByRole("dialog");
+    const field = await within(dialog).findByLabelText("Type the organisation name to confirm");
+    await user.type(field, "Corvane Grp");
+    // The live region exists, empty, before the error, so the error is announced when it appears.
+    const region = within(dialog).getByRole("alert");
+    expect(region.textContent).toBe("");
+    const states: string[] = [];
+    field.addEventListener("focus", () => states.push(String(field.getAttribute("aria-invalid"))));
+    await user.click(within(dialog).getByRole("button", { name: "Delete all data" }));
+    await waitFor(() => expect(region.textContent).toBe(MISMATCH));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    // The field is already marked invalid when it receives the focus.
+    expect(states).toEqual(["true"]);
+    // Typing again clears the error, and a second mismatch is announced again.
+    await user.type(field, "!");
+    expect(region.textContent).toBe("");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(region.textContent).toBe(MISMATCH));
   });
 
   it("still sends every other page to the acceptance screen", async () => {
@@ -384,6 +422,7 @@ describe("Data and access while an acceptance is pending", () => {
 describe("Data and access for a hosted administrator", () => {
   it("says deletion is for members only and offers no request", async () => {
     mocks.getCurrentUser.mockResolvedValue(ok(admin));
+    mocks.getOrganisation.mockResolvedValue(fail("not_found", 404));
     mocks.getLatestOrganisationDataDeletion.mockResolvedValue({
       ...fail("refused", 403),
       reason: "members_only",
@@ -394,7 +433,12 @@ describe("Data and access for a hosted administrator", () => {
         "Deleting the organisation's data is for the members of the organisation only.",
       ),
     ).toBeTruthy();
+    await waitFor(() => expect(mocks.getOrganisation).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.queryByRole("button", { name: /Request deletion/ })).toBeNull();
+    // Only the members-only message: no access block and no load error beside it.
+    expect(screen.queryByText("The access details could not be loaded.")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Access" })).toBeNull();
   });
 });
 
