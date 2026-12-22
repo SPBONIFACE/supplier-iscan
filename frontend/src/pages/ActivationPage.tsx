@@ -7,9 +7,15 @@
 // are the owner's (src/content/acceptance-text.json). Nothing here drafts regulatory text.
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { ACTIVATION_PATH, homePath, requiredGate, safeNext } from "../auth/paths";
+import {
+  ACTIVATION_PATH,
+  homePath,
+  ORGANISATION_PATH,
+  requiredGate,
+  safeNext,
+} from "../auth/paths";
 import { DocumentDownload } from "../components/DocumentDownload";
 import { Button, FormField, LoadingIndicator, MessageBanner } from "../components/ui";
 import { acceptanceText } from "../content/acceptanceText";
@@ -136,6 +142,16 @@ export function ActivationPage() {
     </Button>
   );
 
+  // "Data and access" stays reachable while the organisation is held here (#250); the route guard
+  // lets a gated member open it, and only it.
+  const organisationLink = (
+    <p>
+      <Link className="btn btn-text" to={ORGANISATION_PATH}>
+        {t("nav.organisation")}
+      </Link>
+    </p>
+  );
+
   if (confirmed) {
     return <ConfirmedView confirmed={confirmed} next={next} />;
   }
@@ -153,6 +169,7 @@ export function ActivationPage() {
           </p>
         </MessageBanner>
         <p className="form-actions">{signOutButton}</p>
+        {organisationLink}
       </div>
     ) : (
       <LoadingIndicator />
@@ -171,6 +188,7 @@ export function ActivationPage() {
           <p>{t("activation.notRepresentativeBody")}</p>
         </MessageBanner>
         <p className="form-actions">{signOutButton}</p>
+        {organisationLink}
       </div>
     );
   }
@@ -495,6 +513,7 @@ export function ActivationPage() {
                   </span>
                 ) : null}
               </div>
+              {organisationLink}
             </div>
           </li>
         </ol>

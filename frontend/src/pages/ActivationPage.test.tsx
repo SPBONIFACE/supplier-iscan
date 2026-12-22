@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   acceptAccountRules: vi.fn(),
   getOrganisationActivation: vi.fn(),
   activateOrganisation: vi.fn(),
+  getLatestOrganisationDataDeletion: vi.fn(),
 }));
 
 vi.mock("../lib/api", () => ({ api: mocks, setUnauthorizedHandler: vi.fn() }));
@@ -531,6 +532,62 @@ describe("renewal screen", () => {
     mocks.getCurrentUser.mockResolvedValue(ok(member));
     await user.click(screen.getByRole("button", { name: "Open the workspace" }));
     expect(await screen.findByRole("heading", { name: "Profiles" })).toBeTruthy();
+  });
+});
+
+describe("link to Organisation from the activation screen (#250)", () => {
+  const organisationLink = () => screen.getByRole("link", { name: "Organisation" });
+
+  for (const language of ["en", "fr"] as const) {
+    it(`shows the link on the activation, renewal and not-representative forms in ${language}`, async () => {
+      await i18n.changeLanguage(language);
+      mocks.getOrganisationActivation.mockImplementation(async (lang: Language) =>
+        ok(activation(lang)),
+      );
+      const first = renderApp("/activation");
+      await screen.findByRole("checkbox");
+      expect(organisationLink().getAttribute("href")).toBe("/organisation");
+      first.unmount();
+
+      mocks.getCurrentUser.mockResolvedValue(ok(renewing));
+      mocks.getOrganisationActivation.mockImplementation(async (lang: Language) =>
+        ok(activation(lang, { status: "acceptance_renewal_required" })),
+      );
+      const renewal = renderApp("/activation");
+      await screen.findByRole("checkbox");
+      expect(organisationLink().getAttribute("href")).toBe("/organisation");
+      renewal.unmount();
+
+      mocks.getCurrentUser.mockResolvedValue(ok(pending));
+      mocks.getOrganisationActivation.mockImplementation(async (lang: Language) =>
+        ok(activation(lang, { can_confirm: false })),
+      );
+      renderApp("/activation");
+      await screen.findByRole("heading", {
+        name:
+          language === "en"
+            ? "Your organisation is not activated yet"
+            : "Votre organisation n’est pas encore activée",
+      });
+      expect(organisationLink().getAttribute("href")).toBe("/organisation");
+    });
+  }
+
+  it("comes after the main action in the tab order and opens /organisation", async () => {
+    mocks.getOrganisation.mockResolvedValue(fail("unavailable", 503));
+    mocks.getLatestOrganisationDataDeletion.mockResolvedValue(fail("not_found", 404));
+    const user = userEvent.setup();
+    renderApp("/activation");
+    await user.click(await screen.findByRole("checkbox"));
+    await user.tab(); // cancel
+    await user.tab();
+    expect(document.activeElement).toBe(confirmButton());
+    await user.tab();
+    expect(document.activeElement).toBe(organisationLink());
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    expect(where()).toBe("/organisation");
+    expect(mocks.activateOrganisation).not.toHaveBeenCalled();
   });
 });
 
