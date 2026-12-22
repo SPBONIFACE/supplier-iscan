@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   listRunFailures: vi.fn(),
   listRunSources: vi.fn(),
   getDisclosure: vi.fn(),
+  deleteRun: vi.fn(),
 }));
 
 vi.mock("../lib/api", () => ({ api: mocks, setUnauthorizedHandler: vi.fn() }));
@@ -528,6 +529,46 @@ describe("supplier card, panel", () => {
     // Closing starts a timer that gives the focus back to the row once the list is there. Wait for
     // it, or the timer can outlive the test file and fail the run after teardown.
     await waitFor(() => expect(document.activeElement?.getAttribute("data-run-id")).toBe(ID));
+  });
+});
+
+describe("supplier card, delete (#43)", () => {
+  it("opens the confirmation step from the card's menu; Escape keeps the card and returns the focus", async () => {
+    const user = userEvent.setup();
+    renderApp(PATH);
+    await screen.findByRole("article", { name: "Corvane Précision SAS" });
+    const opener = screen.getByRole("button", {
+      name: /^Delete….*the profile of Corvane Précision SAS$/,
+    });
+    await user.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Delete this profile?" });
+    expect(dialog.textContent).toContain("Corvane Précision SAS (run of Oct 26, 2026)");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Delete this profile?"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(where()).toBe(PATH); // Escape closed the step, not the card
+    expect(document.activeElement).toBe(opener);
+    expect(mocks.deleteRun).not.toHaveBeenCalled();
+  });
+
+  it("deletes the profile and shows the confirmation in the workspace, focused", async () => {
+    mocks.deleteRun.mockResolvedValue(ok(null));
+    const user = userEvent.setup();
+    renderApp(PATH);
+    await screen.findByRole("article", { name: "Corvane Précision SAS" });
+    await user.click(
+      screen.getByRole("button", { name: /^Delete….*the profile of Corvane Précision SAS$/ }),
+    );
+    mocks.listRuns.mockResolvedValue(ok({ items: [] }));
+    await user.click(screen.getByRole("button", { name: "Delete profile" }));
+    expect(mocks.deleteRun).toHaveBeenCalledWith(ID);
+    await waitFor(() => expect(where()).toBe("/workspace"));
+    const message = await screen.findByText(/^Deletion confirmed\./);
+    const status = message.closest("[role=status]") as HTMLElement;
+    expect(status.textContent).toMatch(
+      /The profile of Corvane Précision SAS and its source text, .* were deleted on .* UTC\./,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(status));
   });
 });
 

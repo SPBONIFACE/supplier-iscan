@@ -166,4 +166,55 @@ describe("api client behaviour", () => {
     expect(await check?.clone().json()).toEqual({ token: "secret-token" });
     expect(await accept?.clone().json()).toEqual({ token: "secret-token", password: "a password" });
   });
+
+  it("deletes a profile with DELETE /runs/{id} and reads the empty 204 as success (#43)", async () => {
+    const calls = vi.fn(async (_request: Request) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", calls);
+    expect(await api.deleteRun("run-1")).toEqual({ ok: true, data: null });
+    const request = calls.mock.calls[0]?.[0] as Request;
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/runs/run-1");
+    stub(404, { detail: "Not found." });
+    expect(await api.deleteRun("run-1")).toMatchObject({ ok: false, kind: "not_found" });
+    stub(403, { detail: "Members only.", reason: "members_only" });
+    expect(await api.deleteRun("run-1")).toMatchObject({ kind: "refused", reason: "members_only" });
+  });
+
+  it("reads the pending request id of a 409 deletion_pending, and only of that 409 (#43)", async () => {
+    const body = {
+      detail: "A deletion of your organisation's data is in progress.",
+      reason: "deletion_pending",
+      request_id: "req-1",
+    };
+    stub(409, body);
+    expect(await api.startRun("identity-1")).toMatchObject({
+      kind: "conflict",
+      pendingDeletionId: "req-1",
+    });
+    stub(409, body);
+    expect(await api.requestOrganisationDataDeletion("Corvane Group")).toMatchObject({
+      kind: "conflict",
+      pendingDeletionId: "req-1",
+    });
+    stub(409, { detail: "Already confirmed." });
+    const other = await api.confirmIdentity("s", "c");
+    expect(other).toMatchObject({ kind: "conflict" });
+    expect(other.ok ? null : other.pendingDeletionId).toBeUndefined();
+  });
+
+  it("sends the typed organisation name in the body of the deletion request", async () => {
+    const calls = vi.fn(
+      async (_request: Request) =>
+        new Response(JSON.stringify({ id: "req-1", status: "pending" }), {
+          status: 202,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", calls);
+    await api.requestOrganisationDataDeletion("Corvane Group");
+    const request = calls.mock.calls[0]?.[0] as Request;
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/organisation/data-deletion");
+    expect(await request.clone().json()).toEqual({ organisation_name: "Corvane Group" });
+  });
 });

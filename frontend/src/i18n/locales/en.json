@@ -12,6 +12,7 @@
   "nav": {
     "main": "Main",
     "profiles": "Profiles",
+    "organisation": "Organisation",
     "admin": "Administration",
     "language": "Language",
     "switchTo": "Switch language to {{language}}",
@@ -102,6 +103,7 @@
     "supplier": "Supplier",
     "status": "Status",
     "updated": "Last updated",
+    "actions": "Actions",
     "selected_one": "{{count}} profile selected",
     "selected_other": "{{count}} profiles selected",
     "compare": "Compare selected",
@@ -119,6 +121,76 @@
       "insufficient_sources": "Insufficient sources",
       "partial": "Partial",
       "completed": "Complete"
+    }
+  },
+  "deletion": {
+    "pendingLink": "See the deletion status",
+    "profile": {
+      "action": "Delete…",
+      "actionOf": "the profile of {{name}}",
+      "title": "Delete this profile?",
+      "runOf": "(run of {{date}})",
+      "body": "Deletes its source text, facts, assessment statements, buyer inputs and derived data, for every member of {{organisation}}. This cannot be undone.",
+      "bodyNoOrganisation": "Deletes its source text, facts, assessment statements, buyer inputs and derived data, for every member of your organisation. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete profile",
+      "deleting": "Deleting…",
+      "doneLead": "Deletion confirmed.",
+      "done": "The profile of {{name}} and its source text, facts, assessment statements and buyer inputs were deleted on {{date}}.",
+      "gone": "This profile no longer exists: it may already have been deleted. The list is up to date.",
+      "error": "Error: the profile could not be deleted. Nothing was deleted. Try again in a few minutes.",
+      "refused": "Error: deleting profiles is for the members of the organisation only."
+    },
+    "organisation": {
+      "eyebrow": "Organisation",
+      "title": "Data and access",
+      "access": "Access",
+      "accessEnds": "Access ends",
+      "accessUnlimited": "No end date",
+      "profilesUsed": "Profiles used",
+      "profilesUsedOf": "{{used}} of {{quota}}",
+      "profilesUnlimited": "No profile quota",
+      "accessPending": "The access details are shown again once the pending acceptance is complete.",
+      "accessLoadError": "The access details could not be loaded.",
+      "deleteHeading": "Delete all of the organisation's data",
+      "deleteIntro": "Deletes every profile, its source text, facts, assessment statements, buyer inputs, identity chats and derived data. The confirmation is shown on this page when it is done.",
+      "request": "Request deletion of all data…",
+      "requestAgain": "Request deletion again…",
+      "membersOnly": "Deleting the organisation's data is for the members of the organisation only.",
+      "loadError": "Error: the deletion status could not be loaded. Try again in a few minutes.",
+      "dialogTitle": "Delete all of {{organisation}}'s data?",
+      "dialogTitleNoName": "Delete all of your organisation's data?",
+      "previewLoading": "Counting the data…",
+      "previewError": "Error: the data to delete could not be counted. Try again in a few minutes.",
+      "irreversible": "This cannot be undone. All members lose these profiles.",
+      "typeName": "Type the organisation name to confirm",
+      "typeNameWhy": "Type the exact organisation name.",
+      "mismatch": "Error: the name does not match the organisation's name. Type it exactly, with its capitals and spaces.",
+      "confirm": "Delete all data",
+      "requesting": "Requesting…",
+      "cancel": "Cancel",
+      "requestError": "Error: the deletion could not be requested. Nothing was deleted. Try again in a few minutes.",
+      "pending": "Deletion requested on {{date}} by {{requester}} · in progress",
+      "pendingHelp": "This page updates on its own. No new profile or identity chat can start until the deletion has finished.",
+      "doneLead": "Deletion confirmed.",
+      "done": "All of {{organisation}}'s profile data was deleted on {{date}}.",
+      "doneNoName": "All of your organisation's profile data was deleted on {{date}}.",
+      "whatDeleted": "What was deleted",
+      "caption": "Deleted items per data class",
+      "dataClass": "Data class",
+      "deleted": "Deleted",
+      "requestedBy": "Request by {{requester}} on {{date}}",
+      "formerMember": "a former member",
+      "failedLead": "The deletion could not be completed.",
+      "failed": "The deletion requested on {{date}} by {{requester}} did not finish, so some data may remain. Request it again to complete it.",
+      "classes": {
+        "profiles": "Profiles",
+        "source_documents": "Source documents",
+        "facts": "Facts",
+        "assessment_statements": "Assessment statements",
+        "buyer_inputs": "Buyer inputs",
+        "identity_chats": "Identity chats"
+      }
     }
   },
   "placeholder": {
@@ -158,7 +230,8 @@
     "cancel": "Cancel",
     "summary_one": "Error: {{count}} field needs correcting.",
     "summary_other": "Error: {{count}} fields need correcting.",
-    "unavailable": "Error: the search could not start. Try again in a few minutes."
+    "unavailable": "Error: the search could not start. Try again in a few minutes.",
+    "deletionPending": "A deletion of your organisation's data is in progress, so no new identity chat can start. Try again once it has finished."
   },
   "identity": {
     "website": "Website",
@@ -217,6 +290,8 @@
       "not_activated": "Your organisation is not activated yet, so no profile run can start. The supplier is confirmed and kept.",
       "spend_cap_reached": "The monthly limit on AI spend of this service is reached, so no new profile run can start before next month. The supplier is confirmed and kept.",
       "members_only": "Profile content is visible to the members of the organisation only, so the administrator starts no profile run. Sign in with a member account.",
+      "deletion_pending": "A deletion of your organisation's data is in progress, so no profile run can start. The supplier is confirmed and kept; try again once the deletion has finished.",
+      "deletion_pending_confirm": "A deletion of your organisation's data is in progress, so the supplier cannot be confirmed now. Nothing was saved; try again once the deletion has finished.",
       "unknown": "The profile run was refused. The supplier is confirmed and kept; try again later."
     }
   },

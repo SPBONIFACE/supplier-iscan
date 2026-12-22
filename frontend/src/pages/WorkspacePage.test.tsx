@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { safeNext } from "../auth/paths";
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   listRunSources: vi.fn(),
   listRunFacts: vi.fn(),
   getProfileDefinition: vi.fn(),
+  deleteRun: vi.fn(),
 }));
 
 vi.mock("../lib/api", () => ({
@@ -30,6 +31,7 @@ vi.mock("../lib/api", () => ({
     listRunFacts: mocks.listRunFacts,
     getProfileDefinition: mocks.getProfileDefinition,
     getComparison: mocks.getComparison,
+    deleteRun: mocks.deleteRun,
   },
   setUnauthorizedHandler: vi.fn(),
 }));
@@ -400,5 +402,146 @@ describe("safeNext", () => {
     ]) {
       expect(safeNext(bad === "/%09/evil" ? decodeURIComponent(bad) : bad)).toBeNull();
     }
+  });
+});
+
+describe("delete a profile from the list (#43)", () => {
+  const three = [
+    run("run-a", "Forgeline Components SAS", "completed", "2026-10-14T10:00:00Z"),
+    run("run-b", "Kestrel Polymers GmbH", "running", "2026-10-09T10:00:00Z"),
+    run("run-c", "Halden Castings AB", "failed", "2026-10-02T10:00:00Z"),
+  ];
+  const deleteButton = (name: string) =>
+    screen.getByRole("button", { name: new RegExp(`^Delete….*the profile of ${name}$`) });
+
+  beforeEach(() => {
+    mocks.listRuns.mockResolvedValue(ok({ items: three }));
+    mocks.getOrganisation.mockResolvedValue(ok(organisation()));
+  });
+
+  it("offers Delete… on every row; the step names the supplier and run date, keeps the focus inside, and Escape returns it", async () => {
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    for (const item of three) expect(deleteButton(item.supplier_name as string)).toBeTruthy();
+    const opener = deleteButton("Forgeline Components SAS");
+    opener.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Delete this profile?" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.textContent).toContain("Forgeline Components SAS (run of Oct 14, 2026)");
+    expect(dialog.textContent).toContain(
+      "for every member of Corvane Group. This cannot be undone.",
+    );
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Delete this profile?"));
+    // Focus order of the mock-up: title, Cancel, Delete profile, then back to Cancel.
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await user.tab();
+    const confirm = within(dialog).getByRole("button", { name: "Delete profile" });
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.className).toContain("btn-primary"); // cobalt, as the mock-up
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(confirm);
+    await expectNoCriticalIssues(document.body);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(mocks.deleteRun).not.toHaveBeenCalled();
+  });
+
+  it("Cancel closes the step without deleting and returns the focus", async () => {
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    const opener = deleteButton("Kestrel Polymers GmbH");
+    await user.click(opener);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(mocks.deleteRun).not.toHaveBeenCalled();
+  });
+
+  it("deletes the profile: the row goes, the quota does not change, and the confirmation with the time is focused", async () => {
+    mocks.deleteRun.mockResolvedValue(ok(null));
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    await user.click(deleteButton("Forgeline Components SAS"));
+    await user.click(await screen.findByRole("button", { name: "Delete profile" }));
+    expect(mocks.deleteRun).toHaveBeenCalledWith("run-a");
+    const status = await screen.findByText(/^Deletion confirmed\./);
+    const region = status.closest("[role=status]") as HTMLElement;
+    expect(region.textContent).toMatch(
+      /The profile of Forgeline Components SAS and its source text, facts, assessment statements and buyer inputs were deleted on [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} UTC\./,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(region));
+    expect(screen.queryByRole("link", { name: "Forgeline Components SAS" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Kestrel Polymers GmbH" })).toBeTruthy();
+    expect(screen.getByText(/Profiles remaining: 4 of 9/)).toBeTruthy();
+    expect(mocks.listRuns).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says plainly when the profile is already gone, and reads the list again", async () => {
+    mocks.deleteRun.mockResolvedValue(fail("not_found", 404));
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    await user.click(deleteButton("Halden Castings AB"));
+    mocks.listRuns.mockResolvedValue(ok({ items: three.slice(0, 2) }));
+    await user.click(await screen.findByRole("button", { name: "Delete profile" }));
+    const message = await screen.findByText(/This profile no longer exists/);
+    await waitFor(() => expect(mocks.listRuns).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.activeElement).toBe(message.closest("[role=status]")));
+    expect(screen.queryByRole("link", { name: "Halden Castings AB" })).toBeNull();
+  });
+
+  it("announces an error in the step and keeps it open when the deletion fails", async () => {
+    mocks.deleteRun.mockResolvedValue(fail("unavailable", 503));
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    await user.click(deleteButton("Forgeline Components SAS"));
+    await user.click(await screen.findByRole("button", { name: "Delete profile" }));
+    const dialog = screen.getByRole("dialog");
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Error: the profile could not be deleted. Nothing was deleted. Try again in a few minutes.",
+    );
+    expect(screen.getByRole("link", { name: "Forgeline Components SAS" })).toBeTruthy();
+    await expectNoCriticalIssues(document.body);
+  });
+
+  it("is not offered to a hosted administrator (#203)", async () => {
+    mocks.getCurrentUser.mockResolvedValue(ok(admin));
+    mocks.getOrganisation.mockResolvedValue(
+      ok(organisation({ run_refusal_reason: "members_only" })),
+    );
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: /^Delete…/ })).toBeNull();
+  });
+
+  it("works in French", async () => {
+    const { initI18n } = await import("../i18n");
+    await initI18n("fr");
+    mocks.deleteRun.mockResolvedValue(ok(null));
+    const user = userEvent.setup();
+    renderApp("/workspace");
+    await screen.findByRole("table");
+    await user.click(
+      screen.getByRole("button", { name: /^Supprimer….*le profil de Forgeline Components SAS$/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Supprimer ce profil ?" });
+    expect(dialog.textContent).toContain("(analyse du 14/10/2026)");
+    expect(dialog.textContent).toContain("Cette action est irréversible.");
+    await user.click(within(dialog).getByRole("button", { name: "Supprimer le profil" }));
+    expect(await screen.findByText(/^Suppression confirmée\./)).toBeTruthy();
+    expect(
+      screen.getByText(/ont été supprimés le \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} UTC\./),
+    ).toBeTruthy();
   });
 });
