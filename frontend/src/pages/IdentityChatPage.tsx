@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ORGANISATION_PATH } from "../auth/paths";
 import { CandidateCard } from "../components/CandidateCard";
 import { Button, FormField, LoadingIndicator } from "../components/ui";
 import {
@@ -195,7 +196,12 @@ export function IdentityChatPage() {
       if (!identityId) {
         const confirmed = await api.confirmIdentity(current.id, candidate.id);
         if (confirmed.ok) identityId = confirmed.data.identity_id;
-        else if (confirmed.kind === "conflict") {
+        else if (confirmed.pendingDeletionId) {
+          // A deletion of the organisation's data is pending (#43): nothing was confirmed.
+          setRefusal("deletion_pending_confirm");
+          setTick((n) => n + 1);
+          return;
+        } else if (confirmed.kind === "conflict") {
           // Already confirmed (double click): carry on with the stored identity.
           const again = await api.getIdentitySession(current.id);
           if (again.ok) identityId = again.data.identity_id;
@@ -205,8 +211,9 @@ export function IdentityChatPage() {
       }
       const started = await api.startRun(identityId);
       if (started.ok) navigate(`/profiles/${started.data.id}/run`);
-      else if (started.kind === "refused") {
-        setRefusal(started.reason ?? "unknown");
+      else if (started.kind === "refused" || started.pendingDeletionId) {
+        // 409 `deletion_pending` (#43) is said like a refusal: the supplier stays confirmed.
+        setRefusal(started.pendingDeletionId ? "deletion_pending" : (started.reason ?? "unknown"));
         setTick((n) => n + 1);
       } else if (started.kind !== "conflict") fail(started);
     });
@@ -310,7 +317,16 @@ export function IdentityChatPage() {
                         <CandidateCard candidate={selected} title={t("chat.record")} record />
                         {refusalText ? (
                           <div className="msg" role="alert">
-                            {refusalText}
+                            {refusal?.startsWith("deletion_pending") ? (
+                              <>
+                                <p>{refusalText}</p>
+                                <p>
+                                  <Link to={ORGANISATION_PATH}>{t("deletion.pendingLink")}</Link>
+                                </p>
+                              </>
+                            ) : (
+                              refusalText
+                            )}
                           </div>
                         ) : null}
                         <div className="actions">

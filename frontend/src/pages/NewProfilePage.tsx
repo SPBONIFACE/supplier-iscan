@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
+import { ORGANISATION_PATH } from "../auth/paths";
 import { Button, FormField, LoadingIndicator } from "../components/ui";
 import { api, type Language } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
@@ -71,7 +72,8 @@ export function NewProfilePage() {
   const [country, setCountry] = useState("");
   const [sector, setSector] = useState("");
   const [errors, setErrors] = useState<Errors>({});
-  const [unavailable, setUnavailable] = useState(false);
+  // Why the search could not start: the service, or a deletion of the organisation's data (#43).
+  const [unavailable, setUnavailable] = useState<null | "unavailable" | "deletion_pending">(null);
   const [submitting, setSubmitting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const websiteRef = useRef<HTMLInputElement>(null);
@@ -90,7 +92,7 @@ export function NewProfilePage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
-    setUnavailable(false);
+    setUnavailable(null);
     // An empty or invisible-only name is flagged inline and no request is sent.
     if (!name.replace(INVISIBLE, "")) {
       setErrors({ name: t("newProfile.nameRequired") });
@@ -127,7 +129,7 @@ export function NewProfilePage() {
       }
     }
     if (result.kind !== "unauthorized") {
-      setUnavailable(true);
+      setUnavailable(result.pendingDeletionId ? "deletion_pending" : "unavailable");
       summaryRef.current?.focus();
     }
   }
@@ -177,7 +179,16 @@ export function NewProfilePage() {
             </h2>
             {unavailable ? (
               <div className="msg" role="alert" tabIndex={-1} ref={summaryRef}>
-                {t("newProfile.unavailable")}
+                {unavailable === "deletion_pending" ? (
+                  <>
+                    <p>{t("newProfile.deletionPending")}</p>
+                    <p>
+                      <Link to={ORGANISATION_PATH}>{t("deletion.pendingLink")}</Link>
+                    </p>
+                  </>
+                ) : (
+                  t("newProfile.unavailable")
+                )}
               </div>
             ) : null}
             {errorCount > 0 ? (
