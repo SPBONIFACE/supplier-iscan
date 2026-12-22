@@ -8,6 +8,7 @@ import {
   homePath,
   LOGIN_PATH,
   loginUrl,
+  ORGANISATION_PATH,
   requiredGate,
   safeNext,
 } from "./auth/paths";
@@ -21,6 +22,7 @@ import { IdentityChatPage } from "./pages/IdentityChatPage";
 import { InvitationPage } from "./pages/InvitationPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NewProfilePage } from "./pages/NewProfilePage";
+import { OrganisationPage } from "./pages/OrganisationPage";
 import { RunPage } from "./pages/RunPage";
 import { NotFoundPage, Placeholder } from "./pages/Simple";
 import { SupplierCardPage, WorkspaceShell } from "./pages/SupplierCardPanel";
@@ -41,7 +43,9 @@ function RequireAuth() {
     return <Navigate to={target} replace />;
   }
   const gate = requiredGate(user);
-  if (gate && location.pathname !== gate) {
+  // "Data and access" stays reachable while an acceptance is pending (#43): a member can always
+  // request deletion of the organisation's data.
+  if (gate && location.pathname !== gate && location.pathname !== ORGANISATION_PATH) {
     const onGate =
       location.pathname === ACTIVATION_PATH || location.pathname === ACCOUNT_RULES_PATH;
     // From one gate to the next (activation, then the rules), the page asked for is carried over.
@@ -83,6 +87,7 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path={ACTIVATION_PATH} element={<ActivationPage />} />
           <Route path={ACCOUNT_RULES_PATH} element={<AccountRulesPage />} />
+          <Route path={ORGANISATION_PATH} element={<OrganisationPage />} />
           {/* Placeholders: #38 comparison, #48 admin. */}
           <Route element={<WorkspaceShell />}>
             <Route path="/workspace" element={null} />

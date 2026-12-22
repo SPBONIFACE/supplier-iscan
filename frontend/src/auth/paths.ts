@@ -30,6 +30,11 @@ export const homePath = (user: CurrentUser): string =>
 
 export const ACTIVATION_PATH = "/activation";
 export const ACCOUNT_RULES_PATH = "/account-rules";
+/**
+ * The "Data and access" page (#43). Reachable while an acceptance is pending: a member can always
+ * request deletion of the organisation's data (spec § Security model).
+ */
+export const ORGANISATION_PATH = "/organisation";
 
 /**
  * The screen a member must go through before any other (#41), or null. The organisation is
