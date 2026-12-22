@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.25.0
+  version: 0.26.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
