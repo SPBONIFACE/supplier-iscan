@@ -31,6 +31,7 @@ from app.config import (
 from app.crawler_contact import CrawlerContactTexts, load_crawler_contact_texts
 from app.crawler_contact import router as crawler_contact_router
 from app.db import Database
+from app.deletion.routes import router as data_deletion_router
 from app.demo.readonly import DemoReadOnlyMiddleware
 from app.demo.routes import router as demo_router
 from app.documents.routes import admin_router as admin_documents_router
@@ -247,6 +248,7 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(organisation_router)
+    app.include_router(data_deletion_router)
     app.include_router(activation_router)
     app.include_router(profile_router)
     app.include_router(identity_router)

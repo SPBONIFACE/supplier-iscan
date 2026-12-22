@@ -32,6 +32,8 @@ def test_run_responses_match_the_contract(client: TestClient, engine: Engine) ->
         ("post", "/runs/{id}/resume", f"/runs/{finished}/resume", {}, 409),
         ("post", "/runs/{id}/resume", f"/runs/{paused}/resume", {}, 202),
         ("post", "/runs/{id}/stop", f"/runs/{running}/stop", {}, 200),
+        ("delete", "/runs/{id}", f"/runs/{finished}", {}, 204),
+        ("delete", "/runs/{id}", f"/runs/{finished}", {}, 404),
     ]
 
     for method, template, path, kwargs, expected in cases:
@@ -52,6 +54,10 @@ def test_every_run_operation_requires_the_session_cookie() -> None:
         "/runs/{id}/buyer-context",
         "/runs/{id}/recommendations",
         "/runs/{id}/buyer-inputs/{field}",
+        "/organisation/data-deletion",
+        "/organisation/data-deletion/preview",
+        "/organisation/data-deletion/latest",
+        "/organisation/data-deletion/{id}",
     ):
         for operation in paths[template].values():
             assert operation["security"] == [{"sessionCookie": []}]

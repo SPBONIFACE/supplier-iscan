@@ -124,6 +124,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisation/data-deletion/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a deletion of the organisation's data would remove now
+         * @description The counts per data class that `POST /organisation/data-deletion` would remove if it ran now, for the confirmation step (#43). Nothing is deleted. Readable by every member, while an acceptance is pending and after access has ended too.
+         */
+        get: operations["previewOrganisationDataDeletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisation/data-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request deletion of all the organisation's profile data
+         * @description Any member may request it (#43), with the organisation's name typed exactly as confirmation (a mismatch answers 422 on `organisation_name`, without echoing the value). The request is recorded `pending` and answered 202 at once; the deletion runs as a queue job, never in the request. The job stops the organisation's running runs, deletes every profile as `DELETE /runs/{id}` does, and deletes every identity chat of the organisation, unconfirmed ones included, and every supplier identity record. It ends `completed` with the counts per data class and the completion time, or `failed`; a failed request can be followed by a new one, which completes the work. Kept: the organisation, its users, sessions, invitations, acceptances, document versions, usage and LLM usage records, the suppression list and the demo profiles. On completion the usage log records kind `organisation_data_deleted` for the requester. While a request is `pending`, a second one answers 409 `DeletionPending` with the pending request's id, and `POST /runs`, `POST /identity-sessions` and `POST /identity-sessions/{id}/confirm` answer 409 `DeletionPending`. Allowed while an acceptance is pending and after access has ended.
+         */
+        post: operations["requestOrganisationDataDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisation/data-deletion/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organisation's latest deletion request
+         * @description The most recent request of the member's organisation, whatever its status, readable by every member (#43). 404 when the organisation has none. Never another organisation's request.
+         */
+        get: operations["getLatestOrganisationDataDeletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisation/data-deletion/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status of a deletion request
+         * @description `pending`, `completed` (with the counts per data class and the completion time) or `failed` (#43). Another organisation's request answers 404.
+         */
+        get: operations["getOrganisationDataDeletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisation/activation": {
         parameters: {
             query?: never;
@@ -199,7 +279,7 @@ export interface paths {
         put?: never;
         /**
          * Open an identity session for a supplier name and optional hints
-         * @description An empty, whitespace-only or zero-width-only name, or an invalid website hint, answers 422 with the field name. The first turn of the session is the disclosure; the agent's first proposal follows. When one or both registries are unreachable the agent says so in a turn, never with an error response.
+         * @description An empty, whitespace-only or zero-width-only name, or an invalid website hint, answers 422 with the field name. The first turn of the session is the disclosure; the agent's first proposal follows. When one or both registries are unreachable the agent says so in a turn, never with an error response. While a deletion of the organisation's data is pending (#43), a new session answers 409 `DeletionPending`.
          */
         post: operations["createIdentitySession"];
         delete?: never;
@@ -296,7 +376,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm one candidate; this stores the identity record
-         * @description The only way a session ends. A second confirmation answers 409. `natural_person` is set when the legal form is a sole trader or another natural-person business.
+         * @description The only way a session ends. A second confirmation answers 409. `natural_person` is set when the legal form is a sole trader or another natural-person business. While a deletion of the organisation's data is pending (#43), a confirmation answers 409 `DeletionPending` and stores nothing.
          */
         post: operations["confirmIdentity"];
         delete?: never;
@@ -320,7 +400,7 @@ export interface paths {
         put?: never;
         /**
          * Start a profile run for a confirmed supplier identity
-         * @description Queues the run and answers 202 at once; no stage executes in the request. The identity must be confirmed and belong to the member's organisation; an identity that is unconfirmed, unknown or another organisation's answers 404. Each start is recorded in the usage log (kind `run`). The limits are checked, and the quota slot taken, in the same transaction as the start, so that two simultaneous starts cannot both take the last slot. A run that ends `insufficient_sources`, or fails because the service is not fully configured, releases its slot; so does a run paused on a dependency while it waits.
+         * @description Queues the run and answers 202 at once; no stage executes in the request. The identity must be confirmed and belong to the member's organisation; an identity that is unconfirmed, unknown or another organisation's answers 404. Each start is recorded in the usage log (kind `run`). The limits are checked, and the quota slot taken, in the same transaction as the start, so that two simultaneous starts cannot both take the last slot. A run that ends `insufficient_sources`, or fails because the service is not fully configured, releases its slot; so does a run paused on a dependency while it waits. A deleted profile keeps its slot (#43). While a deletion of the organisation's data is pending, a start answers 409 `DeletionPending`, checked under the same lock as the limits.
          */
         post: operations["startRun"];
         delete?: never;
@@ -343,7 +423,11 @@ export interface paths {
         get: operations["getRun"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a profile
+         * @description Any member of the organisation may delete any of its profiles (#43). A queued, running or paused run is stopped and deleted: the worker writes nothing more for it, and a queued job for it ends without doing any work. Deleted: the run's sources (redacted text included), facts, assessment statements, buyer inputs (fit criteria and buyer context included), collection failures and crawl-permission records; and its supplier identity record, with the identity chats that led to it, when no other profile of the organisation uses that record. The run stays as a deleted record with no supplier content and no identity link, so that it still counts against the quota (`profiles_remaining` in `GET /organisation` does not change) and its LLM usage records keep the run id. Afterwards the run is absent from `GET /runs`, and every `/runs/{id}/…` operation, `PATCH /facts/{id}` and `PATCH /assessment-statements/{id}` for its rows, and a `GET /comparison` naming it answer 404; a second deletion answers 404 too. Each deletion is recorded in the usage log (kind `profile_deleted`, never a supplier name). Allowed while the organisation's renewed acceptance or the member's own account-use rules are pending, and after access has ended: this operation never answers `OrganisationAcceptanceRequired` or `AccountRulesNotAccepted`.
+         */
+        delete: operations["deleteRun"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1280,6 +1364,54 @@ export interface components {
              */
             reason: "organisation_not_activated" | "organisation_acceptance_renewal_required";
         };
+        DeletionPending: {
+            detail: string;
+            /** @enum {string} */
+            reason: "deletion_pending";
+            /**
+             * Format: uuid
+             * @description The pending deletion request (`GET /organisation/data-deletion/{id}`).
+             */
+            request_id: string;
+        };
+        /** @description Counts per data class (#43): what a deletion would remove now (preview), or what it removed (completed request). `profiles` counts the profiles deleted; each stays as a deleted record that counts against the quota. */
+        DataDeletionCounts: {
+            profiles: number;
+            source_documents: number;
+            facts: number;
+            assessment_statements: number;
+            /** @description Buyer fields, fit criteria and buyer context. */
+            buyer_inputs: number;
+            /** @description Identity chats, unconfirmed ones included. */
+            identity_chats: number;
+        };
+        DataDeletionCreate: {
+            /** @description The organisation's name, typed exactly as confirmation (case and spaces included). */
+            organisation_name: string;
+        };
+        /** @description A request to delete the organisation's data (#43). Holds no supplier content. */
+        DataDeletionRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed";
+            /**
+             * Format: uuid
+             * @description The requesting member; null once their account is gone.
+             */
+            requested_by: string | null;
+            /** @description The requesting member's email; null once their account is gone. */
+            requested_by_email: string | null;
+            /** Format: date-time */
+            requested_at: string;
+            /**
+             * Format: date-time
+             * @description When the deletion completed; null while `pending` and when `failed`.
+             */
+            completed_at: string | null;
+            /** @description What was deleted; null while `pending` and when `failed`. */
+            counts: components["schemas"]["DataDeletionCounts"] | null;
+        };
         /** @enum {string} */
         DocumentKind: "terms" | "data_processing" | "account_rules" | "privacy_notice" | "legal_notices";
         DocumentVersionUpload: {
@@ -2061,7 +2193,7 @@ export interface components {
             seat_limit: number | null;
             /** @description Maximum number of profile runs. Null means unlimited. */
             profile_quota: number | null;
-            /** @description Profile runs that may still start: the quota minus the runs that count against it, never below 0. Null when the quota is unlimited. */
+            /** @description Profile runs that may still start: the quota minus the runs that count against it (deleted profiles included, #43), never below 0. Null when the quota is unlimited. */
             profiles_remaining: number | null;
             /**
              * @description Why a new run would be refused now, or null when it would be accepted. Checked in this order: the user is an administrator of a hosted instance (`members_only`: profile content and runs are for the members of the organisation only), not activated, access ended, quota used, instance monthly spend cap reached.
@@ -2247,6 +2379,37 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["AccountRulesNotAccepted"] | components["schemas"]["OrganisationAcceptanceRequired"];
+            };
+        };
+        /** @description Hosted instance only: the signed-in user is an administrator, and deleting profile data is for the members of the organisation only (#43, #203). Answered before the resource is looked up. The deletion operations answer nothing else with 403: a member is never refused because an acceptance is pending (`OrganisationAcceptanceRequired`, `AccountRulesNotAccepted`), so that they can always delete their data. */
+        DeletionMembersOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "detail": "Profile content is visible to the members of the organisation only.",
+                 *       "reason": "members_only"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MembersOnly"];
+            };
+        };
+        /** @description A deletion of the organisation's data is pending (#43): no new run, identity chat, identity confirmation or deletion request is accepted until it completes or fails. `request_id` is the pending request. */
+        DeletionPending: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "detail": "A deletion of your organisation's data is in progress. Try again once it has finished.",
+                 *       "reason": "deletion_pending",
+                 *       "request_id": "3f2b8c1e-9a4d-4f6b-8e2a-1c5d7e9f0a3b"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeletionPending"];
             };
         };
         /** @description Signed in, but this operation is for administrators only. */
@@ -2526,6 +2689,109 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    previewOrganisationDataDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataDeletionCounts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeletionMembersOnly"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    requestOrganisationDataDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataDeletionCreate"];
+            };
+        };
+        responses: {
+            /** @description The request is recorded and queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataDeletionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeletionMembersOnly"];
+            409: components["responses"]["DeletionPending"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getLatestOrganisationDataDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataDeletionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeletionMembersOnly"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrganisationDataDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataDeletionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeletionMembersOnly"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getOrganisationActivation: {
         parameters: {
             query: {
@@ -2695,6 +2961,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["MembersOnly"];
+            409: components["responses"]["DeletionPending"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2842,7 +3109,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["MembersOnly"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            /** @description The identity is already confirmed (`Error`), or a deletion of the organisation's data is pending (`DeletionPending`, #43). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["DeletionPending"];
+                };
+            };
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2903,6 +3178,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            409: components["responses"]["DeletionPending"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -2930,6 +3206,31 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["MemberAccessRefused"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeletionMembersOnly"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };

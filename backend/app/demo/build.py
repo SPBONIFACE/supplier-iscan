@@ -181,7 +181,9 @@ def load_demo_profiles(
     runs = db.scalars(
         select(ProfileRun)
         .where(
-            ProfileRun.organisation_id == organisation_id, ProfileRun.status.in_(COPIED_STATUSES)
+            ProfileRun.organisation_id == organisation_id,
+            ProfileRun.status.in_(COPIED_STATUSES),
+            ProfileRun.deleted_at.is_(None),  # a deleted profile (#43) is never copied
         )
         .order_by(ProfileRun.created_at, ProfileRun.id)
     ).all()

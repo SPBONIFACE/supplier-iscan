@@ -10,7 +10,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 # Later issues add their kinds with a migration that widens the constraint.
-USAGE_EVENT_KINDS = ("login", "login_failed", "run")
+USAGE_EVENT_KINDS = (
+    "login",
+    "login_failed",
+    "run",
+    "profile_deleted",
+    "organisation_data_deleted",
+)
 
 
 class UsageEvent(Base):

@@ -49,6 +49,12 @@ def test_every_member_operation_declares_the_account_rules_refusal() -> None:
         ("/me/acceptances", "post"),
         ("/organisation/activation", "get"),
         ("/organisation/activation", "post"),
+        # A member can always delete their data (#43): 403 is `members_only` only.
+        ("/runs/{id}", "delete"),
+        ("/organisation/data-deletion/preview", "get"),
+        ("/organisation/data-deletion", "post"),
+        ("/organisation/data-deletion/latest", "get"),
+        ("/organisation/data-deletion/{id}", "get"),
     }
     refusal = "#/components/schemas/AccountRulesNotAccepted"
     checked = 0

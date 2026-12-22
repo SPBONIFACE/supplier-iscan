@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.countries import code_for_name, normalise_code
 from app.db import DbSession, utc_now
+from app.deletion.pending import refuse_while_deletion_pending
 from app.errors import InvalidField
 from app.http_client import FetchError, normalise_url
 from app.identity.agent import IdentityAgent, checked_hint, hint_url
@@ -245,6 +246,8 @@ def create_session(
     name = normalise_text(body.name)
     if not name or not has_visible_text(name):
         raise InvalidField("name", "Enter the supplier name.")
+    # No new identity chat while the organisation's data is being deleted (#43): 409.
+    refuse_while_deletion_pending(db, scope.organisation_id)
     session = scope.new(
         IdentitySession,
         created_by=scope.principal.user_id,
@@ -317,6 +320,8 @@ def _stored_address(entry: dict[str, Any]) -> str | None:
 def confirm_identity(
     id: str, body: IdentityConfirmIn, scope: MemberContentScoped, db: DbSession, request: Request
 ) -> IdentityConfirmedOut:
+    # No identity is stored while the organisation's data is being deleted (#43, QA D2): 409.
+    refuse_while_deletion_pending(db, scope.organisation_id)
     session = _open_session(scope, db, id, lock=True)
     entry: dict[str, Any] | None = next(
         (item for item in session.candidates if item["candidate"]["id"] == body.candidate_id),

@@ -6,6 +6,7 @@ from app.models.accounts import Organisation, User, UserSession
 from app.models.assessment import AssessmentItem
 from app.models.buyer import BuyerInput
 from app.models.crawl import CrawlPermission, SuppressionEntry
+from app.models.deletion import DataDeletionRequest
 from app.models.demo import DemoProfile
 from app.models.documents import Acceptance, DocumentContent, DocumentVersion
 from app.models.facts import Fact
@@ -24,6 +25,7 @@ __all__ = [
     "AssessmentItem",
     "BuyerInput",
     "CrawlPermission",
+    "DataDeletionRequest",
     "DemoProfile",
     "DocumentContent",
     "DocumentVersion",

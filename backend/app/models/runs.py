@@ -88,7 +88,8 @@ class ProfileRun(OrganisationOwned, Base):
         Index("ix_profile_runs_organisation_id_created_at", "organisation_id", "created_at"),
     )
 
-    identity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("supplier_identities.id"))
+    # Null once the profile is deleted (#43): the deleted record keeps no link to the supplier.
+    identity_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_identities.id"))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(30), default="queued")
     # The stage being executed (or to execute next); earlier stages are complete.
@@ -123,6 +124,11 @@ class ProfileRun(OrganisationOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set when the profile is deleted (#43, `app.deletion`): the row stays, with no supplier
+    # content and no identity link, so that it still counts against the quota and its LLM usage
+    # rows keep the run id. Member endpoints never see a deleted run (`OrganisationScope`), and
+    # the database refuses any new row for it (trigger of the #43 migration).
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Job(Base):

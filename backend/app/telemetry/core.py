@@ -56,6 +56,8 @@ SPAN_ATTRIBUTES = frozenset(
         "iscan.status",
         "iscan.dependency",
         "iscan.failure_kind",
+        "iscan.deletion_request_id",
+        "iscan.deletion_origin",
         "exception.type",
     }
 )

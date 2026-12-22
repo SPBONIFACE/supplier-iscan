@@ -41,6 +41,7 @@ from app.models import (
     DemoProfile,
     Fact,
     IdentitySession,
+    ProfileRun,
     Source,
     SuppressionEntry,
 )
@@ -118,6 +119,23 @@ class _Names:
                 end = high
         inner = [(low - start, high - start) for low, high in spans if start <= low and high <= end]
         return apply_omissions(old_text[start:end], inner)
+
+
+def _lock_runs(db: Session, run_ids: set[uuid.UUID] | None) -> set[uuid.UUID]:
+    """The runs to apply the entries to (the given ones, or every run), locked `FOR SHARE` in id
+    order before any of their sources, facts or statements is read for change, and without the
+    deleted ones (#43). Every writer of a run's content takes the run row first, as a profile
+    deletion does (`FOR UPDATE`): so a deletion and this job wait for each other instead of
+    deadlocking, and the job never writes for a deleted run (QA D1)."""
+    query = (
+        select(ProfileRun.id)
+        .where(ProfileRun.deleted_at.is_(None))
+        .order_by(ProfileRun.id)
+        .with_for_update(read=True)
+    )
+    if run_ids is not None:
+        query = query.where(ProfileRun.id.in_(run_ids))
+    return set(db.scalars(query))
 
 
 def _runs_filter(statement: Any, column: Any, run_ids: set[uuid.UUID] | None) -> Any:
@@ -321,10 +339,11 @@ def apply_entries(
     person_names = [entry.value for entry in entries if entry.kind == "person_name"]
     names = _Names(person_names) if person_names else None
     changes = Changes()
+    live = _lock_runs(db, run_ids) if domains or names is not None else set()
     if domains:
-        _apply_domains(db, domains, run_ids, changes)
+        _apply_domains(db, domains, live, changes)
     if names is not None:
-        _apply_names(db, names, run_ids, changes)
+        _apply_names(db, names, live, changes)
     if run_ids is None:
         if names is not None:
             _apply_transcripts(db, names)

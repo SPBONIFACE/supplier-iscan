@@ -27,6 +27,8 @@ from app import queue
 from app.assessment.drafting import ASSESSMENT_JOB, run_draft_job
 from app.config import CRAWLER_CONTACT_URL, ConfigurationError, Settings, load_settings
 from app.db import Database, utc_now
+from app.deletion.job import DELETION_JOB
+from app.deletion.job import process_job as process_deletion_job
 from app.providers import Providers
 from app.runs.executor import (
     INTERRUPTED,
@@ -79,13 +81,20 @@ def work_once(
     """Claim and execute one job. False when there was none."""
     with database.session() as db:
         job = queue.claim(
-            db, worker_id, settings.run_lease, now(), (RUN_JOB, ASSESSMENT_JOB, SUPPRESSION_JOB)
+            db,
+            worker_id,
+            settings.run_lease,
+            now(),
+            (RUN_JOB, ASSESSMENT_JOB, SUPPRESSION_JOB, DELETION_JOB),
         )
     if job is None:
         return False
     if job.kind == SUPPRESSION_JOB:
         # Applying a suppression entry to existing profiles (#46): no run involved.
         return process_suppression_job(database, worker_id, settings.run_lease, now, job)
+    if job.kind == DELETION_JOB:
+        # Deleting all the organisation's profile data (#43): no single run involved.
+        return process_deletion_job(database, worker_id, settings.run_lease, now, job)
     run_id = uuid.UUID(job.payload["run_id"])
     # The job carries the trace of the request that queued it: the worker continues it.
     with span(
