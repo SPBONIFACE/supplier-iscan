@@ -62,6 +62,7 @@ const VISITS: Record<string, Visit> = {
   "/": { path: "/", user: member },
   ACTIVATION_PATH: { path: "/activation", user: toActivate },
   ACCOUNT_RULES_PATH: { path: "/account-rules", user: toAcceptRules },
+  ORGANISATION_PATH: { path: "/organisation", user: member },
   "/workspace": { path: "/workspace", user: member },
   "/profiles/:profileId": {
     path: "/profiles/44444444-4444-4444-8444-444444444444",
@@ -105,7 +106,7 @@ afterEach(async () => {
 describe("legal footer", () => {
   it("has a visit for every route of the app", () => {
     const routes = declaredRoutes();
-    expect(routes.length).toBeGreaterThanOrEqual(21);
+    expect(routes.length).toBeGreaterThanOrEqual(22);
     expect(routes.filter((route) => !(route in VISITS))).toEqual([]);
   });
 

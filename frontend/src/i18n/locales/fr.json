@@ -12,6 +12,7 @@
   "nav": {
     "main": "Principale",
     "profiles": "Profils",
+    "organisation": "Organisation",
     "admin": "Administration",
     "language": "Langue",
     "switchTo": "Passer la langue en {{language}}",
@@ -102,6 +103,7 @@
     "supplier": "Fournisseur",
     "status": "Statut",
     "updated": "Dernière mise à jour",
+    "actions": "Actions",
     "selected_one": "{{count}} profil sélectionné",
     "selected_other": "{{count}} profils sélectionnés",
     "compare": "Comparer la sélection",
@@ -119,6 +121,76 @@
       "insufficient_sources": "Sources insuffisantes",
       "partial": "Partielle",
       "completed": "Terminée"
+    }
+  },
+  "deletion": {
+    "pendingLink": "Voir l’état de la suppression",
+    "profile": {
+      "action": "Supprimer…",
+      "actionOf": "le profil de {{name}}",
+      "title": "Supprimer ce profil ?",
+      "runOf": "(analyse du {{date}})",
+      "body": "Supprime ses textes sources, faits, énoncés d’évaluation, saisies acheteur et données dérivées, pour tous les membres de {{organisation}}. Cette action est irréversible.",
+      "bodyNoOrganisation": "Supprime ses textes sources, faits, énoncés d’évaluation, saisies acheteur et données dérivées, pour tous les membres de votre organisation. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "confirm": "Supprimer le profil",
+      "deleting": "Suppression…",
+      "doneLead": "Suppression confirmée.",
+      "done": "Le profil de {{name}} et ses textes sources, faits, énoncés d’évaluation et saisies acheteur ont été supprimés le {{date}}.",
+      "gone": "Ce profil n’existe plus : il a peut-être déjà été supprimé. La liste est à jour.",
+      "error": "Erreur : le profil n’a pas pu être supprimé. Rien n’a été supprimé. Réessayez dans quelques minutes.",
+      "refused": "Erreur : la suppression des profils est réservée aux membres de l’organisation."
+    },
+    "organisation": {
+      "eyebrow": "Organisation",
+      "title": "Données et accès",
+      "access": "Accès",
+      "accessEnds": "Fin de l’accès",
+      "accessUnlimited": "Sans date de fin",
+      "profilesUsed": "Profils utilisés",
+      "profilesUsedOf": "{{used}} sur {{quota}}",
+      "profilesUnlimited": "Pas de quota de profils",
+      "accessPending": "Les détails de l’accès s’afficheront de nouveau une fois l’acceptation en attente terminée.",
+      "accessLoadError": "Les détails de l’accès n’ont pas pu être chargés.",
+      "deleteHeading": "Supprimer toutes les données de l’organisation",
+      "deleteIntro": "Supprime chaque profil, ses textes sources, faits, énoncés d’évaluation, saisies acheteur, conversations d’identification et données dérivées. La confirmation s’affiche sur cette page une fois la suppression terminée.",
+      "request": "Demander la suppression de toutes les données…",
+      "requestAgain": "Demander de nouveau la suppression…",
+      "membersOnly": "La suppression des données de l’organisation est réservée aux membres de l’organisation.",
+      "loadError": "Erreur : l’état de la suppression n’a pas pu être chargé. Réessayez dans quelques minutes.",
+      "dialogTitle": "Supprimer toutes les données de {{organisation}} ?",
+      "dialogTitleNoName": "Supprimer toutes les données de votre organisation ?",
+      "previewLoading": "Décompte des données…",
+      "previewError": "Erreur : les données à supprimer n’ont pas pu être décomptées. Réessayez dans quelques minutes.",
+      "irreversible": "Cette action est irréversible. Tous les membres perdent ces profils.",
+      "typeName": "Saisissez le nom de l’organisation pour confirmer",
+      "typeNameWhy": "Saisissez le nom exact de l’organisation.",
+      "mismatch": "Erreur : le nom ne correspond pas à celui de l’organisation. Saisissez-le exactement, majuscules et espaces compris.",
+      "confirm": "Supprimer toutes les données",
+      "requesting": "Demande en cours…",
+      "cancel": "Annuler",
+      "requestError": "Erreur : la suppression n’a pas pu être demandée. Rien n’a été supprimé. Réessayez dans quelques minutes.",
+      "pending": "Suppression demandée le {{date}} par {{requester}} · en cours",
+      "pendingHelp": "Cette page se met à jour d’elle-même. Aucun nouveau profil ni aucune conversation d’identification ne peut démarrer avant la fin de la suppression.",
+      "doneLead": "Suppression confirmée.",
+      "done": "Toutes les données de profils de {{organisation}} ont été supprimées le {{date}}.",
+      "doneNoName": "Toutes les données de profils de votre organisation ont été supprimées le {{date}}.",
+      "whatDeleted": "Ce qui a été supprimé",
+      "caption": "Éléments supprimés par catégorie de données",
+      "dataClass": "Catégorie de données",
+      "deleted": "Supprimés",
+      "requestedBy": "Demande de {{requester}} le {{date}}",
+      "formerMember": "un ancien membre",
+      "failedLead": "La suppression n’a pas pu aboutir.",
+      "failed": "La suppression demandée le {{date}} par {{requester}} ne s’est pas terminée : des données peuvent subsister. Demandez-la de nouveau pour la terminer.",
+      "classes": {
+        "profiles": "Profils",
+        "source_documents": "Documents sources",
+        "facts": "Faits",
+        "assessment_statements": "Énoncés d’évaluation",
+        "buyer_inputs": "Saisies acheteur",
+        "identity_chats": "Conversations d’identification"
+      }
     }
   },
   "placeholder": {
@@ -158,7 +230,8 @@
     "cancel": "Annuler",
     "summary_one": "Erreur : {{count}} champ à corriger.",
     "summary_other": "Erreur : {{count}} champs à corriger.",
-    "unavailable": "Erreur : la recherche n’a pas pu démarrer. Réessayez dans quelques minutes."
+    "unavailable": "Erreur : la recherche n’a pas pu démarrer. Réessayez dans quelques minutes.",
+    "deletionPending": "Une suppression des données de votre organisation est en cours : aucune nouvelle conversation d’identification ne peut démarrer. Réessayez une fois la suppression terminée."
   },
   "identity": {
     "website": "Site web",
@@ -217,6 +290,8 @@
       "not_activated": "Votre organisation n’est pas encore activée : aucun profil ne peut démarrer. Le fournisseur reste confirmé.",
       "spend_cap_reached": "Le plafond mensuel de dépenses d’IA de ce service est atteint : aucun nouveau profil ne peut démarrer avant le mois prochain. Le fournisseur reste confirmé.",
       "members_only": "Le contenu des profils n'est visible que par les membres de l'organisation : l'administrateur ne lance aucune analyse de profil. Connectez-vous avec un compte membre.",
+      "deletion_pending": "Une suppression des données de votre organisation est en cours : aucune analyse de profil ne peut démarrer. Le fournisseur reste confirmé ; réessayez une fois la suppression terminée.",
+      "deletion_pending_confirm": "Une suppression des données de votre organisation est en cours : le fournisseur ne peut pas être confirmé maintenant. Rien n’a été enregistré ; réessayez une fois la suppression terminée.",
       "unknown": "Le lancement du profil a été refusé. Le fournisseur reste confirmé ; réessayez plus tard."
     }
   },

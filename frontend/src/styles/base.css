@@ -777,6 +777,60 @@ dl.dl dt {
 .confirm h2:focus {
   outline: none;
 }
+/* Modal confirmation step (mock-ups 07-delete-*-confirm, #43) */
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--isc-color-ink) 40%, transparent);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: var(--isc-space-5);
+  overflow: auto;
+}
+.dialog {
+  background: var(--isc-color-paper);
+  color: var(--isc-color-ink);
+  border: var(--isc-border-hairline) solid var(--isc-color-ink);
+  border-top: var(--isc-border-section-rule) solid var(--isc-color-ink);
+  width: min(560px, 100%);
+  padding: var(--isc-space-5) var(--isc-space-6) var(--isc-space-6);
+  display: grid;
+  gap: var(--isc-space-4);
+  font-family: var(--isc-font-family-sans);
+  text-align: left;
+}
+.dialog h2 {
+  font-size: var(--isc-font-size-h2);
+}
+.dialog h2:focus {
+  outline: none;
+}
+.dialog .kv {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .dialog {
+    padding: var(--isc-space-4);
+  }
+}
+/* "Data and access" page (mock-ups 07-delete-org-data*, #43) */
+.sect {
+  border-top: var(--isc-border-section-rule) solid var(--isc-color-ink);
+  padding-top: var(--isc-space-3);
+  margin-top: var(--isc-space-6);
+}
+.sect > h2 {
+  margin-bottom: var(--isc-space-4);
+}
+.tbl .num {
+  text-align: right;
+}
+.card-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--isc-space-2) var(--isc-space-5);
+}
 .confirm .actions,
 .msg .actions {
   display: flex;

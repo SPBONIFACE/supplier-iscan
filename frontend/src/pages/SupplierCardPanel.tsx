@@ -17,6 +17,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
+import { type DeleteOutcome, DeleteProfileDialog } from "../components/DeleteProfile";
 import { DownloadPdf } from "../components/DownloadPdf";
 import {
   ExternalLink,
@@ -50,7 +51,7 @@ import { useTitle } from "../lib/useTitle";
 import { AssessmentSection } from "./AssessmentSection";
 import { BuyerContextForm } from "./BuyerContextForm";
 import { NotFoundPage } from "./Simple";
-import { WorkspacePage } from "./WorkspacePage";
+import { type WorkspaceArrival, WorkspacePage } from "./WorkspacePage";
 
 /** The workspace list (route /workspace). The supplier card is its own page. */
 export function WorkspaceShell() {
@@ -96,6 +97,7 @@ export function SupplierCardPage() {
   const focused = useRef(false);
   // The element that opened the card, to give the focus back to it when the card closes.
   const [opener] = useState<Element | null>(() => document.activeElement);
+  const [deleting, setDeleting] = useState(false);
 
   useTitle(run?.supplier_name ? `${run.supplier_name} · ${t("card.kicker")}` : t("card.kicker"));
 
@@ -140,6 +142,22 @@ export function SupplierCardPage() {
       <span className="vh"> {t("card.closeKey")}</span>
     </button>
   );
+  // The card's menu once the run is loaded: delete this profile (#43, mock-up
+  // 07-delete-profile-confirm), then close.
+  const menu = (
+    <>
+      <button type="button" className="link" onClick={() => setDeleting(true)}>
+        {t("deletion.profile.action")}
+        <span className="vh"> {t("deletion.profile.actionOf", { name })}</span>
+      </button>
+      {closeButton}
+    </>
+  );
+  // After a deletion the workspace shows the confirmation (mock-up 07-delete-profile-done).
+  const onDeleteDone = (outcome: DeleteOutcome) => {
+    setDeleting(false);
+    navigate("/workspace", { state: { deletion: outcome } satisfies WorkspaceArrival });
+  };
   return (
     <article
       className="tearsheet"
@@ -186,7 +204,7 @@ export function SupplierCardPage() {
           {run.status === "queued" || run.status === "running" || run.status === "paused" ? (
             <DownloadPdf runId={run.id} unavailableReason={t("pdf.unavailableInProgress")} />
           ) : null}
-          <p>{closeButton}</p>
+          <p className="card-menu">{menu}</p>
         </div>
       ) : null}
       {load === "ready" && run && data ? (
@@ -198,8 +216,11 @@ export function SupplierCardPage() {
           applyFact={applyFact}
           refreshRun={refreshRun}
           reload={retry}
-          closeButton={closeButton}
+          closeButton={menu}
         />
+      ) : null}
+      {deleting && run ? (
+        <DeleteProfileDialog run={run} onCancel={() => setDeleting(false)} onDone={onDeleteDone} />
       ) : null}
     </article>
   );

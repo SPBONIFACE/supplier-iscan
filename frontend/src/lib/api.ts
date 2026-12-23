@@ -49,6 +49,8 @@ export type Acceptance = components["schemas"]["Acceptance"];
 export type OrganisationActivation = components["schemas"]["OrganisationActivation"];
 export type OrganisationActivationCreate = components["schemas"]["OrganisationActivationCreate"];
 export type CrawlerContact = components["schemas"]["CrawlerContact"];
+export type DataDeletionCounts = components["schemas"]["DataDeletionCounts"];
+export type DataDeletionRequest = components["schemas"]["DataDeletionRequest"];
 /** Why a member operation was refused before its own checks (#41), or why a confirmation was. */
 export type AccessRefusalReason =
   | components["schemas"]["AccountRulesNotAccepted"]["reason"]
@@ -76,6 +78,8 @@ export type ApiFailure = {
   detail?: string;
   /** The value stored now, on a 409 about an outdated version. The screen narrows its type. */
   current?: unknown;
+  /** A 409 `deletion_pending` (#43): the id of the organisation's pending deletion request. */
+  pendingDeletionId?: string;
 };
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -129,7 +133,13 @@ type Raw<T> = { data?: T; error?: unknown; response: Response };
 function settle<T>(raw: Raw<T>): ApiResult<T> {
   if (raw.response.ok && raw.data !== undefined) return { ok: true, data: raw.data };
   const body = raw.error as
-    | { errors?: FieldError[]; reason?: RunRefusalReason; detail?: unknown; current?: unknown }
+    | {
+        errors?: FieldError[];
+        reason?: RunRefusalReason;
+        detail?: unknown;
+        current?: unknown;
+        request_id?: unknown;
+      }
     | undefined;
   const result = failure(raw.response.status, Array.isArray(body?.errors) ? body.errors : []);
   if (result.kind === "refused") {
@@ -141,10 +151,15 @@ function settle<T>(raw: Raw<T>): ApiResult<T> {
     return { ...result, reason: body?.reason, ...(accessReason ? { accessReason } : {}) };
   }
   if (result.kind === "conflict") {
+    const reason: unknown = body?.reason;
+    const requestId = body?.request_id;
     return {
       ...result,
       detail: typeof body?.detail === "string" ? body.detail : undefined,
       current: body?.current,
+      ...(reason === "deletion_pending" && typeof requestId === "string"
+        ? { pendingDeletionId: requestId }
+        : {}),
     };
   }
   return result;
@@ -374,4 +389,35 @@ export const api = {
   /** What the public crawler contact page shows, in one language (#238; no session). */
   getCrawlerContact: (lang: Language) =>
     call(() => client.GET("/public/crawler-contact", { params: { query: { lang } } })),
+
+  /** Delete a profile (#43): 204, nothing in the body. */
+  async deleteRun(id: string): Promise<ApiResult<null>> {
+    try {
+      const raw = await client.DELETE("/runs/{id}", { params: { path: { id } } });
+      return raw.response.ok
+        ? { ok: true, data: null }
+        : settle({ error: raw.error, response: raw.response });
+    } catch {
+      return failure(0);
+    }
+  },
+
+  /** What a deletion of the organisation's data would remove now (#43); nothing is deleted. */
+  previewOrganisationDataDeletion: () =>
+    call(() => client.GET("/organisation/data-deletion/preview")),
+
+  /** Request deletion of all the organisation's data, with its name typed as confirmation (#43). */
+  requestOrganisationDataDeletion: (organisationName: string) =>
+    call(() =>
+      client.POST("/organisation/data-deletion", {
+        body: { organisation_name: organisationName },
+      }),
+    ),
+
+  /** The organisation's latest deletion request (404 when there is none). */
+  getLatestOrganisationDataDeletion: () =>
+    call(() => client.GET("/organisation/data-deletion/latest")),
+
+  getOrganisationDataDeletion: (id: string) =>
+    call(() => client.GET("/organisation/data-deletion/{id}", { params: { path: { id } } })),
 };

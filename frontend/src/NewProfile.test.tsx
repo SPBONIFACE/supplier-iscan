@@ -132,6 +132,23 @@ describe("new profile form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Search for the supplier" }));
     expect(await screen.findByText("Error: Website is not valid.")).toBeTruthy();
   });
+
+  it("says plainly that no identity chat can start while a deletion is pending (#43)", async () => {
+    mocks.createIdentitySession.mockResolvedValue({
+      ...fail("conflict", 409),
+      pendingDeletionId: "d1",
+    });
+    const view = renderApp("/profiles/new");
+    await userEvent.type(await screen.findByLabelText(/Supplier name/), "Ardentis");
+    await userEvent.click(screen.getByRole("button", { name: "Search for the supplier" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("no new identity chat can start");
+    expect(alert.textContent).not.toContain("could not start");
+    expect(screen.getByRole("link", { name: "See the deletion status" }).getAttribute("href")).toBe(
+      "/organisation",
+    );
+    await expectNoCriticalIssues(view.container);
+  });
 });
 
 describe("identity chat", () => {
@@ -250,6 +267,38 @@ describe("identity chat", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start the profile run" }));
     await waitFor(() => expect(mocks.startRun).toHaveBeenCalledTimes(2));
     expect(mocks.confirmIdentity).toHaveBeenCalledTimes(1);
+  });
+
+  it("says plainly that a confirmation is refused while a deletion is pending, and starts nothing (#43)", async () => {
+    mocks.getIdentitySession.mockResolvedValue(ok(session([proposal])));
+    mocks.confirmIdentity.mockResolvedValue({ ...fail("conflict", 409), pendingDeletionId: "d1" });
+    renderApp(CHAT);
+    await userEvent.click(await screen.findByRole("button", { name: "This is the company" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Confirm and start the profile run" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("the supplier cannot be confirmed now");
+    expect(screen.getByRole("link", { name: "See the deletion status" })).toBeTruthy();
+    expect(mocks.getIdentitySession).toHaveBeenCalledTimes(1); // not read as "already confirmed"
+    expect(mocks.startRun).not.toHaveBeenCalled();
+  });
+
+  it("says plainly that a run start is refused while a deletion is pending, and keeps the identity (#43)", async () => {
+    mocks.getIdentitySession.mockResolvedValue(ok(session([proposal])));
+    mocks.confirmIdentity.mockResolvedValue(
+      ok({ identity_id: "44444444-4444-4444-8444-444444444444" }),
+    );
+    mocks.startRun.mockResolvedValue({ ...fail("conflict", 409), pendingDeletionId: "d1" });
+    renderApp(CHAT);
+    await userEvent.click(await screen.findByRole("button", { name: "This is the company" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Confirm and start the profile run" }),
+    );
+    expect(
+      await screen.findByText(/deletion of your organisation's data is in progress, so no profile/),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start the profile run" })).toBeTruthy();
   });
 
   it("sends a correction and shows an agent error as a chat message", async () => {

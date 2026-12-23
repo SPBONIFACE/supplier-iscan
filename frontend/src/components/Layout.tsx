@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { CRAWLER_CONTACT_PATH, LEGAL_DOCUMENT_PATHS, requiredGate } from "../auth/paths";
+import {
+  CRAWLER_CONTACT_PATH,
+  LEGAL_DOCUMENT_PATHS,
+  ORGANISATION_PATH,
+  requiredGate,
+} from "../auth/paths";
 import { LANGUAGES, type Language, setLanguage } from "../i18n";
 import { Button, MessageBanner } from "./ui";
 
@@ -38,7 +43,11 @@ export function Layout() {
   // Before activation and before the account-use rules are accepted, the top bar has no workspace
   // navigation (mock-ups 07-account-rules, 07-activation-documents); the screen offers sign-out.
   const user = signedIn && requiredGate(signedIn) === null ? signedIn : null;
+  // While an acceptance is pending, "Data and access" stays reachable (#43). On that page only, the top
+  // bar shows its own entry, the email and sign-out; the gate screens keep their approved top bar.
   const { pathname } = useLocation();
+  const gated = signedIn && !user && pathname === ORGANISATION_PATH ? signedIn : null;
+  const shown = user ?? gated;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
 
@@ -61,13 +70,18 @@ export function Layout() {
           <Link className="brand" to="/">
             {t("app.name")}
           </Link>
-          {user ? (
+          {user || gated ? (
             <nav aria-label={t("nav.main")}>
               <ul className="nav">
+                {user ? (
+                  <li>
+                    <NavLink to="/workspace">{t("nav.profiles")}</NavLink>
+                  </li>
+                ) : null}
                 <li>
-                  <NavLink to="/workspace">{t("nav.profiles")}</NavLink>
+                  <NavLink to={ORGANISATION_PATH}>{t("nav.organisation")}</NavLink>
                 </li>
-                {user.role === "admin" ? (
+                {user?.role === "admin" ? (
                   <li>
                     <NavLink to="/admin">{t("nav.admin")}</NavLink>
                   </li>
@@ -77,9 +91,9 @@ export function Layout() {
           ) : null}
           <div className="tb-right">
             <LanguageSwitcher />
-            {user ? (
+            {shown ? (
               <>
-                <span className="who">{user.email}</span>
+                <span className="who">{shown.email}</span>
                 <Button variant="text" onClick={() => void signOut()}>
                   {t("nav.signOut")}
                 </Button>
