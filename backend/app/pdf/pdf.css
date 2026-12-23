@@ -292,6 +292,10 @@ table.pt {
   border-bottom: 1px solid var(--isc-color-rule);
   overflow-wrap: anywhere;
 }
+/* A row never splits at a page break: its label stays with its cells (#210). */
+.pt tr {
+  break-inside: avoid;
+}
 .pt thead th {
   border-bottom: 1px solid var(--isc-color-ink);
   color: var(--isc-color-ink-secondary);

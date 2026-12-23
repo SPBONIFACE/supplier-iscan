@@ -250,6 +250,28 @@ def test_a_long_profile_breaks_across_pages_and_every_page_has_the_footer() -> N
         assert DISCLAIMER in flat(page.extract_text())
 
 
+@pytest.mark.parametrize("statements", [15, 32])
+def test_a_provenance_row_at_a_page_break_keeps_its_label_with_its_cells(statements: int) -> None:
+    """#210: at these lengths a row meets the page break; its label went alone to the next page."""
+    provenance = {"provider": "row-provider"}
+    items = [
+        statement("procurement_implication", "Implication.", provenance=provenance)
+        for _ in range(statements)
+    ]
+    reader = PdfReader(io.BytesIO(pdf_or_skip(card("en", assessment=assessment(items)))))
+    pages = [flat(page.extract_text()) for page in reader.pages]
+    # The table is the last part of the file that names a provider; the statements come before it.
+    first = next(i for i, page in enumerate(pages) if has(page, "Model ID"))
+    tables = [pages[first][pages[first].lower().index("model id") :], *pages[first + 1 :]]
+    tables = [table for table in tables if "row-provider" in table or has(table, "implication")]
+
+    assert len(tables) >= 2  # the table does cross a page break
+    assert sum(table.count("row-provider") for table in tables) == statements
+    for table in tables:
+        assert table.lower().count("implication") == table.count("row-provider")
+        assert has(table, "Model ID")  # the header is repeated
+
+
 def test_supplier_and_ai_text_is_escaped_and_nothing_remote_is_fetched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
