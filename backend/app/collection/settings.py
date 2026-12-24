@@ -7,7 +7,8 @@
 - `COLLECT_MAX_PDF_PAGES` (200): pages of a PDF whose text is read.
 - `COLLECT_MAX_SOURCE_CHARS` (200000): a source's text is cut here before it is redacted and
   stored (redaction of a long text takes minutes: 342 s without a line in the log, #185).
-- `COLLECT_MIN_DELAY_SECONDS` (1): minimum delay between two requests to one domain.
+- `COLLECT_MIN_DELAY_SECONDS` (1): minimum delay between two requests to one domain,
+  whichever worker process sends them (#96).
 - `COLLECT_RETRIES` (2) and `COLLECT_BACKOFF_SECONDS` (1): retries of a failed fetch, with the
   delay doubling each time.
 - `COLLECT_MAX_SITEMAPS` (5), `COLLECT_MAX_SITEMAP_URLS` (2000), `COLLECT_MAX_SITEMAP_BYTES`

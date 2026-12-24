@@ -9,9 +9,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
+from app.collection.limiter import slot_key
 from app.collection.settings import CollectionSettings, load_collection_settings
 from app.crawl import build_client
 from app.extraction import gap_search as gap_module
@@ -206,6 +207,10 @@ def test_an_empty_gap_field_is_filled_from_a_new_source(
     line = gap_log(caplog)
     assert line.endswith("3 fields searched, 1 addresses read, 1 facts found, outcome=completed")
     assert OTHER not in line and "Acme" not in line and "Sarrebourg" not in line
+    with engine.connect() as connection:  # its requests held the shared slot of the domain (#96)
+        assert set(connection.scalars(text("SELECT domain_hash FROM crawl_slots"))) == {
+            slot_key(OTHER)
+        }
 
 
 def test_a_list_field_keeps_several_entries_from_the_search(

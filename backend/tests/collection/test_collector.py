@@ -214,7 +214,7 @@ def test_a_domain_that_reserves_text_and_data_mining_is_not_collected() -> None:
     assert not any(request.url.endswith("/about") for request in site.seen)
 
 
-def test_requests_wait_the_minimum_delay_and_failed_fetches_retry_with_backoff() -> None:
+def test_failed_fetches_retry_with_backoff() -> None:
     calls = {"n": 0}
 
     def flaky(request: httpx2.Request) -> None:
@@ -223,15 +223,14 @@ def test_requests_wait_the_minimum_delay_and_failed_fetches_retry_with_backoff()
             if calls["n"] <= 2:
                 raise httpx2.ConnectError("boom")
 
-    settings = CollectionSettings(min_delay_seconds=2.0, backoff_seconds=1.0, retries=2)
+    settings = CollectionSettings(min_delay_seconds=0, backoff_seconds=1.0, retries=2)
     collector, site, stored, sleeps, _ = make_collector(site_pages(), settings)
     site.error = flaky
 
     collector.collect(SITE, NAME)
 
     assert f"https://{HOST}/about" in urls(stored) and calls["n"] == 3
-    assert 1.0 in sleeps and 2.0 in sleeps  # backoff doubles: 1 s, then 2 s
-    assert all(s <= 2.0 for s in sleeps)  # the domain delay never exceeds the configured one
+    assert sleeps == [1.0, 2.0]  # backoff doubles
 
 
 def test_a_server_error_is_retried_then_given_up(caplog: pytest.LogCaptureFixture) -> None:

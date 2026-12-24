@@ -34,6 +34,7 @@ from sqlalchemy import select
 from app.collection.budget import RequestBudget
 from app.collection.collector import Collector, same_text_key
 from app.collection.failures import RetrievalFailed
+from app.collection.limiter import DomainRateLimiter
 from app.collection.retrieval import IdentityRecord, gap_fields_text, make_retriever
 from app.collection.settings import CollectionSettings, load_collection_settings
 from app.collection.source_store import SourceRecord, identity_redaction, store_source
@@ -268,10 +269,11 @@ def _collect(
     budget = RequestBudget(min(MAX_REQUESTS, limits.max_requests), limits.max_domains)
     budget.domains |= contacted
     settings = replace(limits, max_retrieval_urls=limits.gap_search_urls, max_linked_pdfs=0)
+    limiter = DomainRateLimiter(database, limits.min_delay_seconds, context.check_stop)
     client = (
-        client_factory(before_request=budget)
+        client_factory(before_request=budget, slot=limiter.slot)
         if client_factory
-        else build_client(contact_url, before_request=budget)
+        else build_client(contact_url, before_request=budget, slot=limiter.slot)
     )
     with client:
         fetcher = PermittedFetcher(

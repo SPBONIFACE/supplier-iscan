@@ -2,7 +2,7 @@
 
 Every request goes through `GuardedTransport`. Redirects are followed here, one hop at a time:
 each target is validated and vetted again, up to `FetchSettings.max_redirects`, and the whole
-chain shares one deadline.
+chain shares one deadline. Time spent waiting for a slot (`slot`, #96) is outside that deadline.
 
 Configuration (environment, all optional):
 - `FETCH_TIMEOUT_SECONDS` (default 10): time allowed for one fetch, redirects included.
@@ -13,7 +13,7 @@ Configuration (environment, all optional):
 import os
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 
 import httpx2
@@ -111,6 +111,14 @@ def _redirect_target(current: httpx2.URL, location: str) -> httpx2.URL:
         raise InvalidUrlError(MSG_INVALID_REDIRECT) from error
 
 
+# Held around each request, redirect hops included: (host, longest seconds of the request).
+Slot = Callable[[str, float], AbstractContextManager[None]]
+
+
+def _no_slot(_host: str, _longest_seconds: float) -> AbstractContextManager[None]:
+    return nullcontext()
+
+
 class GuardedClient:
     """GET requests to supplier sites, guarded and with checked redirects.
 
@@ -126,8 +134,12 @@ class GuardedClient:
         inner_transport: httpx2.BaseTransport | None = None,
         headers: Mapping[str, str] | None = None,
         before_request: Callable[[httpx2.URL], None] | None = None,
+        slot: Slot | None = None,
     ) -> None:
         self.settings = settings or load_fetch_settings()
+        self._slot = slot or _no_slot
+        # Seconds spent waiting for a slot since the start, for a caller with its own deadline.
+        self.waited_seconds = 0.0
         # Name-mangled: the raw client is still guarded (its transport is `GuardedTransport`) but
         # has no total deadline, so it is not an attribute other modules can reach by accident.
         self.__client = httpx2.Client(
@@ -161,38 +173,43 @@ class GuardedClient:
         """GET `url`, following checked redirects; yield the final response, body not yet read.
 
         `timeout` (default `FetchSettings.timeout_seconds`) is a total wall-clock limit for the
-        whole fetch, body reads inside the block included. `response.url` is the final URL after
-        redirects. With `follow_redirects=False` a redirect response is yielded as it is; its
-        target is read with `redirect_target` (the caller vets it before requesting it).
-        Raises `FetchError` subclasses for the
+        whole fetch, body reads inside the block included, waits for a slot excluded.
+        `response.url` is the final URL after redirects. With `follow_redirects=False` a redirect
+        response is yielded as it is; its target is read with `redirect_target` (the caller vets
+        it before requesting it). Raises `FetchError` subclasses for the
         guard's own refusals and `httpx2.HTTPError` subclasses for network failures.
         """
         current = validate_url(url) if isinstance(url, httpx2.URL) else normalise_url(url)
         budget = self.settings.timeout_seconds if timeout is None else timeout
         timed_out = f"The website did not respond within {budget:g} seconds."
-        # One wall-clock deadline for the whole fetch: every hop, the connection, the TLS
-        # handshake and every read of headers and body (the caller reads the body in this block).
-        with fetch_deadline(budget) as deadline:
-            for _hop in range(self.settings.max_redirects + 1):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise FetchTimeoutError(timed_out)
-                request = self.__client.build_request(
-                    "GET", current, headers=dict(headers or {}), timeout=remaining
-                )
-                try:
-                    response = self.__client.send(request, stream=True)
-                except (httpx2.InvalidURL, UnicodeError) as error:  # defence in depth
-                    raise InvalidUrlError(MSG_INVALID_REDIRECT) from error
-                location = response.extensions.get(_LOCATION)
-                if location is None or not follow_redirects:
+        # One wall-clock limit for the whole fetch: every hop, the connection, the TLS handshake
+        # and every read of headers and body (the caller reads the body in this block). The slot is
+        # held until the body is read, and the wait for it uses none of the time of the website.
+        remaining = budget
+        for _hop in range(self.settings.max_redirects + 1):
+            if remaining <= 0:
+                raise FetchTimeoutError(timed_out)
+            asked = time.monotonic()
+            with self._slot(current.raw_host.decode("ascii"), remaining):
+                self.waited_seconds += time.monotonic() - asked
+                with fetch_deadline(remaining) as deadline:
+                    request = self.__client.build_request(
+                        "GET", current, headers=dict(headers or {}), timeout=remaining
+                    )
                     try:
-                        yield response
-                    finally:
-                        response.close()
-                    return
-                response.close()
-                current = _redirect_target(current, location)
+                        response = self.__client.send(request, stream=True)
+                    except (httpx2.InvalidURL, UnicodeError) as error:  # defence in depth
+                        raise InvalidUrlError(MSG_INVALID_REDIRECT) from error
+                    location = response.extensions.get(_LOCATION)
+                    if location is None or not follow_redirects:
+                        try:
+                            yield response
+                        finally:
+                            response.close()
+                        return
+                    response.close()
+                    remaining = deadline - time.monotonic()
+            current = _redirect_target(current, location)
         raise TooManyRedirectsError(
             f"The website redirected more than {self.settings.max_redirects} times."
         )

@@ -110,20 +110,9 @@ def make_collector(
     recorded: list[DomainPermission] = []
     stored: list[SourceRecord] = []
     sleeps: list[float] = []
-    now = [0.0]
-
-    def sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        now[0] += seconds
-
-    from app.collection.limiter import DomainRateLimiter
-
     limits = settings or CollectionSettings(min_delay_seconds=0.0, backoff_seconds=0.0)
     fetcher = PermittedFetcher(
         client, EmptySuppressionList(), recorded.append, never_contact=limits.never_contact_hosts
     )
-    limiter = DomainRateLimiter(limits.min_delay_seconds, clock=lambda: now[0], sleep=sleep)
-    collector = Collector(
-        fetcher, limits, stored.append, limiter=limiter, sleep=sleep, check_stop=check
-    )
+    collector = Collector(fetcher, limits, stored.append, sleep=sleeps.append, check_stop=check)
     return collector, site, stored, sleeps, recorded

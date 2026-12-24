@@ -68,6 +68,7 @@ KEPT_TABLES: dict[str, str] = {
     "acceptances": "create-only record of the organisation's own acceptance",
     "document_versions": "published documents, global",
     "document_contents": "published documents, global",
+    "crawl_slots": "rate limit per hashed domain; no supplier name, no organisation",
     "suppression_entries": "operator list, global",
     "demo_profiles": "stripped copies, no link to any organisation",
     "provider_configs": "configuration",
