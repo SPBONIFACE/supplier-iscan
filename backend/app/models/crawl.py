@@ -1,4 +1,4 @@
-"""Crawl permissions and the suppression list (spec Data model; #17).
+"""Crawl permissions, the suppression list (spec Data model; #17) and the crawl slots (#96).
 
 `CrawlPermission` is written by the worker, one row per run and domain, and read by the
 administrator only: members see the exclusion message of their run, never the record.
@@ -82,3 +82,15 @@ class SuppressionEntry(Base):
     redaction_status: Mapped[str | None] = mapped_column(String(20))
     redaction_profiles_affected: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CrawlSlot(Base):
+    """The rate limit of one domain, shared by all workers (`app.collection.limiter`, #96). Working
+    state, not a record: it names no domain, supplier, run or organisation."""
+
+    __tablename__ = "crawl_slots"
+
+    domain_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    holder: Mapped[uuid.UUID | None]  # the request in flight; null when there is none
+    lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    next_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

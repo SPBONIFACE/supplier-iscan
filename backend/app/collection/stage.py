@@ -5,7 +5,8 @@ GUARD (#19): `make_collection_stage` raises `RedactionNotWired` unless
 `source_store.REDACTION_WIRED` is True, that is unless the single source-storage function
 redacts. Tests pass `allow_unredacted=True` with synthetic fixture sites and mock transports.
 
-Every outbound request of the run (permission checks included) passes a `RequestBudget` (#103).
+Every outbound request of the run (permission checks included) passes a `RequestBudget` (#103) and
+holds the slot of its domain, shared by all workers (#96).
 """
 
 import logging
@@ -19,6 +20,7 @@ from app.collection.budget import RequestBudget
 from app.collection.collector import Collector, RetrieveFn
 from app.collection.failures import RetrievalFailed
 from app.collection.gleif_source import store_gleif_source
+from app.collection.limiter import DomainRateLimiter
 from app.collection.retrieval import IdentityRecord, make_retriever
 from app.collection.settings import CollectionSettings, load_collection_settings
 from app.collection.source_store import SourceRecord, identity_redaction, store_source
@@ -135,10 +137,11 @@ def make_collection_stage(
         )
         # Every outbound request of the run, permission checks included, passes this budget.
         budget = RequestBudget(limits.max_requests, limits.max_domains)
+        limiter = DomainRateLimiter(database, limits.min_delay_seconds, context.check_stop)
         client = (
-            client_factory(before_request=budget)
+            client_factory(before_request=budget, slot=limiter.slot)
             if client_factory
-            else build_client(contact_url, before_request=budget)
+            else build_client(contact_url, before_request=budget, slot=limiter.slot)
         )
         with client:
             fetcher = PermittedFetcher(

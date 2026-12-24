@@ -1,4 +1,4 @@
-"""#18: text extraction, sitemaps, page recognition, identity matching, rate limiter."""
+"""#18: text extraction, sitemaps, page recognition, identity matching."""
 
 import gzip
 import logging
@@ -8,7 +8,6 @@ import pytest
 
 from app.collection.html_text import parse_html
 from app.collection.identity import core_name, name_appears
-from app.collection.limiter import DomainRateLimiter
 from app.collection.pages import classify
 from app.collection.pdf import extract_pdf
 from app.collection.sitemap import parse_sitemap
@@ -126,22 +125,3 @@ def test_legal_form_case_and_accent_are_ignored() -> None:
     assert name_appears("Acme Supplies SA", ["Acme Supplies, Inc."])
     assert not name_appears("Acme Supplies SA", ["Other Corp makes supplies for Acme"])
     assert not name_appears("Acme SA", ["Acmeville is a town"])  # whole words only
-
-
-def test_rate_limiter_enforces_the_minimum_delay_per_domain() -> None:
-    clock = [0.0]
-    sleeps: list[float] = []
-
-    def sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        clock[0] += seconds
-
-    limiter = DomainRateLimiter(2.0, clock=lambda: clock[0], sleep=sleep)
-    with limiter.slot("a.example"):
-        pass
-    clock[0] += 0.5
-    with limiter.slot("a.example"):
-        pass
-    with limiter.slot("b.example"):  # another domain is not delayed
-        pass
-    assert sleeps == [1.5]

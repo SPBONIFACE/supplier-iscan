@@ -1,8 +1,8 @@
 """Collects the key pages and linked PDF reports of one supplier website (spec F2).
 
-Every request goes through `PermittedFetcher` (permissions of #17, guarded client of #15), under
-the per-domain rate limit. What is collected is handed to `store`, the single source-storage
-function; this module never writes a source itself.
+Every request goes through `PermittedFetcher` (permissions of #17, guarded client of #15), whose
+client applies the per-domain rate limit (`app.collection.limiter`, #96). What is collected is
+handed to `store`, the single source-storage function; this module never writes a source itself.
 """
 
 import logging
@@ -27,7 +27,6 @@ from app.collection.failures import (
 )
 from app.collection.html_text import parse_html
 from app.collection.identity import name_appears
-from app.collection.limiter import DomainRateLimiter
 from app.collection.pages import PAGE_KINDS, classify
 from app.collection.pdf import extract_pdf
 from app.collection.settings import CollectionSettings, host_matches
@@ -165,7 +164,6 @@ class Collector:
         # Stores a source; it may return False when it did not store it (identical redacted
         # text, #191). Any other return value means stored.
         store: Callable[[SourceRecord], object],
-        limiter: DomainRateLimiter | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = utc_now,
         check_stop: Callable[[], None] = lambda: None,
@@ -180,7 +178,6 @@ class Collector:
         self._fetcher = fetcher
         self._settings = settings
         self._store = store
-        self._limiter = limiter or DomainRateLimiter(settings.min_delay_seconds)
         self._sleep = sleep
         self._now = now
         self._check_stop = check_stop
@@ -262,7 +259,7 @@ class Collector:
 
     def _fetch(self, url: str, max_bytes: int) -> Any:
         """The response of `url`, or None (refused, too large, not found, or failing after the
-        retries). Waits for the domain's slot before each request; backs off between retries.
+        retries). The client waits for the domain's slot; this backs off between retries.
         Every request counts as an attempt; none is made beyond the cap of the run. A domain
         closed earlier in the run is not requested again, and not logged again (#181)."""
         if self._never_contacted(url):
@@ -283,8 +280,7 @@ class Collector:
                 return self._skip(url)
             self.result.attempts += 1
             try:
-                with self._limiter.slot(domain_of(url)):
-                    result = self._fetcher.fetch(url, max_bytes=max_bytes)
+                result = self._fetcher.fetch(url, max_bytes=max_bytes)
             except RETRYABLE as error:
                 logger.warning("Fetch of %s failed (%s)", url, type(error).__name__)
                 kind = "timeout" if isinstance(error, FetchTimeoutError) else "unreachable"

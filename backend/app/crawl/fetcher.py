@@ -168,6 +168,8 @@ class PermittedFetcher:
         requested. The redirect cap and the total deadline are the client's settings.
         """
         settings = self._client.settings
+        # A wait for the domain's slot (#96) is not time the website took.
+        waited = self._client.waited_seconds
         deadline = time.monotonic() + settings.timeout_seconds
         current = url
         for _hop in range(settings.max_redirects + 1):
@@ -186,7 +188,7 @@ class PermittedFetcher:
                 current, SERVICE_NAME
             ):
                 return FetchResult("disallowed", url)
-            remaining = deadline - time.monotonic()
+            remaining = deadline + self._client.waited_seconds - waited - time.monotonic()
             if remaining <= 0:
                 raise FetchTimeoutError(
                     f"The website did not respond within {settings.timeout_seconds:g} seconds."
