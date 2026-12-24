@@ -1,0 +1,11 @@
+{
+  "_comment": "PLACEHOLDER. The crawler statement and the rights-complaint and takedown procedure (with any response deadline the service commits to) are regulatory text: the owner supplies them, in English and French, from reviewed sources. They are never drafted by an agent. Point CRAWLER_CONTACT_TEXT_FILE at the real file.",
+  "en": {
+    "crawler_statement": "[Placeholder: crawler statement (en), to be supplied by the owner]",
+    "takedown_procedure": "[Placeholder: takedown procedure (en), to be supplied by the owner]"
+  },
+  "fr": {
+    "crawler_statement": "[Placeholder: crawler statement (fr), to be supplied by the owner]",
+    "takedown_procedure": "[Placeholder: takedown procedure (fr), to be supplied by the owner]"
+  }
+}

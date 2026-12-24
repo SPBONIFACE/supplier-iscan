@@ -34,6 +34,11 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-local-only-admin-change-me}
       # Per-run cost budget in EUR (always applies; the API refuses to start without it). Local default.
       RUN_BUDGET_EUR: ${RUN_BUDGET_EUR:-5}
+      # The public crawler contact page (#238): the address named in the crawler's User-Agent (its
+      # path is the page's route, /crawler) and the published contact address. The API refuses to
+      # start without them. Local placeholders only: set your own outside local use.
+      CRAWLER_CONTACT_URL: ${CRAWLER_CONTACT_URL:-http://localhost:5173/crawler}
+      CRAWLER_CONTACT_EMAIL: ${CRAWLER_CONTACT_EMAIL:-crawler@iscan.example}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

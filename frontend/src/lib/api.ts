@@ -48,6 +48,7 @@ export type DocumentKind = components["schemas"]["DocumentKind"];
 export type Acceptance = components["schemas"]["Acceptance"];
 export type OrganisationActivation = components["schemas"]["OrganisationActivation"];
 export type OrganisationActivationCreate = components["schemas"]["OrganisationActivationCreate"];
+export type CrawlerContact = components["schemas"]["CrawlerContact"];
 export type DataDeletionCounts = components["schemas"]["DataDeletionCounts"];
 export type DataDeletionRequest = components["schemas"]["DataDeletionRequest"];
 /** Why a member operation was refused before its own checks (#41), or why a confirmation was. */
@@ -384,6 +385,10 @@ export const api = {
 
   activateOrganisation: (body: OrganisationActivationCreate) =>
     call(() => client.POST("/organisation/activation", { body })),
+
+  /** What the public crawler contact page shows, in one language (#238; no session). */
+  getCrawlerContact: (lang: Language) =>
+    call(() => client.GET("/public/crawler-contact", { params: { query: { lang } } })),
 
   /** Delete a profile (#43): 204, nothing in the body. */
   async deleteRun(id: string): Promise<ApiResult<null>> {

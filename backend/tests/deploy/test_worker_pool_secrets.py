@@ -58,7 +58,7 @@ def test_the_worker_gets_each_content_secret_as_an_environment_variable(tmp_path
     api_settings = (tmp_path / "app.yaml").read_text(encoding="utf-8")
 
     names = ["PROVIDER_CONFIG", "PRICE_TABLE", "PROFILE_DEFINITION", "PROMPT_SET"]
-    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER", "AUTHORITY_STATEMENT"]
+    names += ["COUNTRY_TABLE", "PDF_DISCLAIMER", "AUTHORITY_STATEMENT", "CRAWLER_CONTACT_TEXT"]
     for name in names:
         secret = name.lower().replace("_", "-")
         assert f",{name}_CONTENT=iscan-dev-{secret}:latest" in worker

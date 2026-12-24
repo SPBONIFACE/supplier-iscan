@@ -1,0 +1,98 @@
+/* Legal footer of every page, crawler contact page and published-document pages (#238; mock-ups
+   07-crawler-contact and .fr). Only var(--isc-...) tokens. */
+.foot {
+  max-width: 1280px;
+  margin: var(--isc-space-8) auto 0;
+  padding: var(--isc-space-4) var(--isc-space-6) var(--isc-space-6);
+  border-top: var(--isc-border-hairline) solid var(--isc-color-ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--isc-space-3) var(--isc-space-6);
+  font-size: var(--isc-font-size-sm);
+  color: var(--isc-color-ink-secondary);
+}
+.foot nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--isc-space-2) var(--isc-space-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.foot nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--isc-size-target-min);
+}
+.crawler .pagehead {
+  padding: var(--isc-space-6) 0 var(--isc-space-4);
+}
+.crawler .pagehead .titles {
+  display: grid;
+  gap: var(--isc-space-2);
+  max-width: var(--isc-size-measure);
+}
+.crawler .pagehead .eyebrow,
+.crawler .pagehead .prose {
+  margin: 0;
+}
+.crawler-main {
+  display: grid;
+  gap: var(--isc-space-6);
+  min-width: 0;
+}
+.crawler-sect {
+  border-top: var(--isc-border-section-rule) solid var(--isc-color-ink);
+  padding-top: var(--isc-space-3);
+  margin-top: var(--isc-space-6);
+  display: grid;
+  gap: var(--isc-space-3);
+}
+.crawler-sect:first-child {
+  margin-top: 0;
+}
+.crawler-sect > h2 {
+  margin-bottom: var(--isc-space-1);
+}
+.ua {
+  display: block;
+  font-family: var(--isc-font-family-mono);
+  font-size: var(--isc-font-size-sm);
+  overflow-wrap: anywhere;
+  background: var(--isc-color-paper-margin);
+  padding: var(--isc-space-3) var(--isc-space-4);
+  border-left: var(--isc-border-quote-rule) solid var(--isc-color-ink-tertiary);
+}
+.honour {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: var(--isc-border-hairline) solid var(--isc-color-ink);
+}
+.honour li {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--isc-space-4);
+  padding: var(--isc-space-3) 0;
+  border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
+}
+.owner-text {
+  display: grid;
+  gap: var(--isc-space-3);
+  margin-top: 0;
+  white-space: pre-line;
+}
+.crawler aside a {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .foot {
+    padding-left: var(--isc-space-5);
+    padding-right: var(--isc-space-5);
+  }
+  .honour li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--isc-space-1);
+  }
+}

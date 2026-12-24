@@ -19,7 +19,7 @@ from app.config import Settings
 from app.db import make_engine
 from app.migrate import upgrade_to_head
 from tests.db_support import temporary_database, truncate_all
-from tests.support import LOCAL_ORIGIN, make_client
+from tests.support import CRAWLER_CONTACT_EMAIL, CRAWLER_CONTACT_URL, LOCAL_ORIGIN, make_client
 
 
 @pytest.fixture(autouse=True)
@@ -78,6 +78,8 @@ def settings(database_url: str) -> Settings:
         database_url=database_url,
         allowed_origins=(LOCAL_ORIGIN,),
         run_budget_eur=Decimal(5),
+        crawler_contact_url=CRAWLER_CONTACT_URL,
+        crawler_contact_email=CRAWLER_CONTACT_EMAIL,
     )
 
 

@@ -125,7 +125,9 @@ Disallow: /
 ```
 
 or open an issue in this repository naming your domain, and it will be added to the crawler's suppression list.
-Someone running their own instance of Supplier iScan sets their own contact page (`CRAWLER_CONTACT_URL`).
+Someone running their own instance of Supplier iScan sets their own contact page (`CRAWLER_CONTACT_URL`, the
+instance's `/crawler` page), its published contact address (`CRAWLER_CONTACT_EMAIL`) and its texts
+(`CRAWLER_CONTACT_TEXT_FILE`; the shipped file is a marked placeholder).
 
 ## Known limitations
 
