@@ -160,6 +160,35 @@ describe("run progress, running", () => {
     await expectNoSeriousIssues(view.container);
   });
 
+  it.each([
+    ["en", "Started", "Ended", "Oct 27, 2026, 14:07 UTC", "Oct 27, 2026, 14:20 UTC"],
+    ["fr", "Lancée", "Terminée", "27/10/2026 14:07 UTC", "27/10/2026 14:20 UTC"],
+  ] as const)(
+    "shows the time the run started and ended (%s)",
+    async (language, start, end, from, to) => {
+      const { initI18n } = await import("../i18n");
+      await initI18n(language);
+      mocks.getRun.mockResolvedValue(
+        ok(run({ status: "completed", stage: "assessment", finished_at: "2026-10-27T14:20:00Z" })),
+      );
+      renderApp(PATH);
+      expect(
+        (await screen.findByText(start, { selector: "dt" })).nextElementSibling?.textContent,
+      ).toBe(from);
+      expect(screen.getByText(end, { selector: "dt" }).nextElementSibling?.textContent).toBe(to);
+    },
+  );
+
+  it("shows no end for a run that goes on, and the creation time before the run starts", async () => {
+    mocks.getRun.mockResolvedValue(
+      ok(run({ started_at: null, created_at: "2026-10-27T13:55:00Z" })),
+    );
+    renderApp(PATH);
+    const started = await screen.findByText("Started", { selector: "dt" });
+    expect(started.nextElementSibling?.textContent).toBe("Oct 27, 2026, 13:55 UTC");
+    expect(screen.queryByText("Ended")).toBeNull();
+  });
+
   it("says unlimited when no quota is set, and says so when there is no failure", async () => {
     mocks.getRun.mockResolvedValue(ok(run()));
     mocks.getOrganisation.mockResolvedValue(
