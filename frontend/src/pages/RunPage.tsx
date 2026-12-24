@@ -14,7 +14,7 @@ import {
   type RunFailure,
   type RunStage,
 } from "../lib/api";
-import { formatDate, formatDateTime, formatNumber } from "../lib/format";
+import { formatDateTime, formatNumber } from "../lib/format";
 import { isActive, useRunProgress } from "../lib/useRunProgress";
 import { useTitle } from "../lib/useTitle";
 import { NotFoundPage } from "./Simple";
@@ -469,11 +469,11 @@ export function RunPage() {
               <dt>{t("run.runStatus")}</dt>
               <dd>{t(`workspace.statuses.${run.status}`)}</dd>
               <dt>{t("run.runStarted")}</dt>
-              <dd>{formatDate(startedAt, i18n.language)}</dd>
+              <dd>{when(startedAt)}</dd>
               {run.finished_at ? (
                 <>
                   <dt>{t("run.runEnded")}</dt>
-                  <dd>{formatDate(run.finished_at, i18n.language)}</dd>
+                  <dd>{when(run.finished_at)}</dd>
                 </>
               ) : null}
             </dl>
