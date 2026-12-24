@@ -77,6 +77,10 @@ def logging_site(log: Path) -> MockSite:
 # --- in the worker processes -------------------------------------------------------------------
 
 
+def _started_file(log: Path, pid: int | None) -> Path:
+    return log.with_name(f"started-{pid}")
+
+
 def _collect(url: str, run_id: uuid.UUID, organisation_id: uuid.UUID, log: str, gate: Any) -> None:
     from app.redaction import engine as redaction_engine
 
@@ -91,6 +95,7 @@ def _collect(url: str, run_id: uuid.UUID, organisation_id: uuid.UUID, log: str, 
     )
     database = Database(None, make_engine(url))
     gate.wait(60)
+    _started_file(Path(log), os.getpid()).write_text(str(time.monotonic()))
     stage(StageContext(run_id, organisation_id, "collection", database, None, lambda: None))
 
 
@@ -130,8 +135,11 @@ def test_two_collection_runs_in_two_processes_share_the_limit(
         assert {"/robots.txt", "/.well-known/tdmrep.json", "/", "/about"} <= {
             r["path"] for r in requests
         }
-    # The runs really were simultaneous: each began before the other had finished.
-    assert max(p[0]["start"] for p in by_process) < min(p[-1]["end"] for p in by_process)
+    # The runs really were simultaneous: each began before the other had finished. Their requests
+    # need not alternate: the limit does not say whose turn is next, so one may wait for all of
+    # the other's.
+    started = [float(_started_file(log, worker.pid).read_text()) for worker in workers]
+    assert max(started) < min(p[-1]["end"] for p in by_process)
     gaps = [after["start"] - before["end"] for before, after in pairwise(seen)]
     assert min(gaps) >= DELAY - 0.02  # 20 ms: the clocks of the database and of this machine
 
