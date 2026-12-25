@@ -61,6 +61,8 @@ class FakeGleif:
     async def __call__(
         self, url: str, params: Mapping[str, str], headers: Mapping[str, str]
     ) -> FetchedResponse:
+        if urlsplit(url).hostname == "recherche-entreprises.api.gouv.fr":
+            return FetchedResponse(200, b'{"results": []}')  # the French register: no record
         path = urlsplit(url).path.removeprefix(PREFIX)
         self.paths.append(path)
         answer = self.answers.get(path)

@@ -28,6 +28,9 @@ from typing import Any, Literal, Protocol
 
 from app.registries.models import RegistryName
 
+# The French register is read for a run only: it is not one of the registries the search names.
+RegisterName = RegistryName | Literal["french_register"]
+
 Clock = Callable[[], float]
 Sleep = Callable[[float], Awaitable[None]]
 
@@ -66,7 +69,7 @@ DEFAULT_RETRY_DELAY_SECONDS = 1.0
 
 
 class RegistryUnavailable(Exception):
-    def __init__(self, registry: RegistryName, reason: str) -> None:
+    def __init__(self, registry: RegisterName, reason: str) -> None:
         super().__init__(f"{registry}: {reason}")
         self.registry = registry
         self.reason = reason
@@ -123,7 +126,7 @@ def parse_retry_after(value: str | None, now: float | None = None) -> float | No
 class PoliteHttpClient:
     def __init__(
         self,
-        registry: RegistryName,
+        registry: RegisterName,
         fetch: Fetch,
         headers: Mapping[str, str],
         *,
@@ -134,7 +137,7 @@ class PoliteHttpClient:
         clock: Clock = time.monotonic,
         sleep: Sleep = asyncio.sleep,
     ) -> None:
-        self.registry: RegistryName = registry
+        self.registry: RegisterName = registry
         self._fetch = fetch
         self._headers = dict(headers)
         self._semaphore = asyncio.Semaphore(max_parallel) if max_parallel else None

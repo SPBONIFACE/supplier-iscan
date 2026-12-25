@@ -164,7 +164,7 @@ def run_stage(engine: Engine, gleif: FakeGleif) -> uuid.UUID:
         client_factory=lambda **kw: build_client(
             CONTACT, resolver=RESOLVER, inner_transport=site.transport, **kw
         ),
-        gleif_fetch=gleif,
+        register_fetch=gleif,
     )
     assert stage(context(engine, run_id, organisation_id)) is None
     return run_id
