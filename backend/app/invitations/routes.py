@@ -24,15 +24,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.auth.access import PUBLIC
 from app.auth.dependencies import require_administrator
 from app.auth.passwords import normalise_email
 from app.auth.routes import CurrentUser, current_user
 from app.auth.sessions import set_session_cookie
-from app.db import DbSession, utc_now
+from app.db import DatabaseUnavailable, DbSession, utc_now
 from app.errors import (
     InvalidField,
+    _on_database_unavailable,
     _on_invalid_field,
     _on_validation_error,
     not_found,
@@ -51,7 +53,8 @@ NO_STORE = {"Cache-Control": "no-store"}
 
 
 class NoStoreRoute(APIRoute):
-    """Answers of the public endpoints are never cached, a 422 from the body check included."""
+    """Answers of the public endpoints are never cached, a 422 from the body check and a 503
+    for an unavailable database included."""
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
@@ -63,6 +66,8 @@ class NoStoreRoute(APIRoute):
                 response = await _on_validation_error(request, error)
             except InvalidField as error:
                 response = await _on_invalid_field(request, error)
+            except (DatabaseUnavailable, OperationalError, InterfaceError) as error:
+                response = await _on_database_unavailable(request, error)
             response.headers.update(NO_STORE)
             return response
 

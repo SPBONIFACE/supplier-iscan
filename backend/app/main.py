@@ -32,7 +32,6 @@ from app.errors import install_error_handlers
 from app.financial.table import CountryTable, load_country_table
 from app.health import DatabaseCheck, HealthStatus, make_database_check
 from app.identity.routes import router as identity_router
-from app.invitations.log_redaction import install_access_log_redaction
 from app.invitations.routes import admin_router as admin_invitations_router
 from app.invitations.routes import public_router as invitations_router
 from app.limits.budget import RunBudget
@@ -185,7 +184,6 @@ def create_app(
     app.state.settings = settings
     # Registries, outbound HTTP and their event loop, built on first use (app.identity.routes).
     app.state.identity_services = None
-    install_access_log_redaction()
     install_error_handlers(app)
     # The demo is read-only on the server: any non-GET request under /demo is refused with 403
     # (#50). Added before the CORS middleware, which therefore wraps it.
