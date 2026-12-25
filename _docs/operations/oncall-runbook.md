@@ -144,25 +144,34 @@ GCP_PROJECT_ID="$PROJECT_ID" make alert-apply ENV=dev
 always one policy). The command fails, naming the channel, if a channel of step 5 is missing. To check:
 Monitoring, **Alerting**, the policy shows the PromQL condition and the two channels.
 
-> **Worker content (dev):** Cloud Run worker pools do not support secret volume mounts yet, so the deploy gives the
-> worker each content secret as an environment variable (`<NAME>_CONTENT`, for example `PROVIDER_CONFIG_CONTENT`),
-> which the worker writes to a private file at startup (`app/config.py`). Until 14 Nov 2026 the worker used the
-> shipped example content, in which every provider is disabled. The drill is not affected (its runs fail at the
-> start of collection).
+> **Worker content (dev):** the worker is a Cloud Run job, started by the application when work is queued and stopped
+> by itself (owner guide, step 17). The deploy gives it each content secret as an environment variable
+> (`<NAME>_CONTENT`, for example `PROVIDER_CONFIG_CONTENT`), which the worker writes to a private file at startup
+> (`app/config.py`). Until 14 Nov 2026 the worker used the shipped example content, in which every provider is
+> disabled. The drill is not affected (its runs fail at the start of collection).
 
 ## The drill (live, dev)
 
 Shows the whole chain. About 30 minutes. Record each link for the pull request.
 
+> **Do not run the drill yet (25 Dec 2026).** The worker exits a few seconds after its last run and can lose the
+> count of finished runs that the alert reads: of three real runs of the worker job checked, one was never counted.
+> The runs of the drill fail at once, so the alert may not fire. The same loss can hide real failures. To be fixed in
+> the application first.
+
+The worker is a Cloud Run job: there is nothing to switch on. An execution keeps the settings it started with, so
+first check that none is running (**Cloud Run**, **Jobs**, `iscan-worker-dev`, **Executions**), and let no other
+deployment to dev run during the drill (it resets the switch).
+
 ```sh
-# 1. worker on, drill switch on (only the dev worker; dev accepts it, prod refuses it)
-gcloud beta run worker-pools update iscan-worker-dev --region="$REGION" --instances=1
-gcloud beta run worker-pools update iscan-worker-dev --region="$REGION" --container=worker \
+# 1. drill switch on (only the dev worker; dev accepts it, prod refuses it). Starts nothing by itself.
+gcloud run jobs update iscan-worker-dev --region="$REGION" --container=worker \
   --update-env-vars=FAULT_INJECTION_FAIL_RUNS=true
 ```
 
 2. In the dev app, start **three** profile runs (any supplier). Each fails at once at the start of collection
-   with `SyntheticFaultInjected`: nothing is collected, nothing is sent to a provider, no cost.
+   with `SyntheticFaultInjected`: nothing is collected, nothing is sent to a provider, no AI cost. The application
+   starts the worker; the first run waits about a minute or more while it starts.
 3. Within about 5 to 10 minutes: the incident opens (Monitoring, **Alerting**), **the email arrives**, the relay
    logs `POST 204 dispatched`, and the **On-call** run starts in the Actions tab. If it does not fire, start a
    fourth run (the first run of a fresh series can be missed by `increase`).
@@ -170,10 +179,9 @@ gcloud beta run worker-pools update iscan-worker-dev --region="$REGION" --contai
    `collection`, proposed change `none`).
 
 ```sh
-# 5. drill switch off, worker off
-gcloud beta run worker-pools update iscan-worker-dev --region="$REGION" --container=worker \
-  --remove-env-vars=FAULT_INJECTION_FAIL_RUNS
-gcloud beta run worker-pools update iscan-worker-dev --region="$REGION" --instances=0
+# 5. drill switch off, as in deploy/env/dev.yaml (the worker has stopped by itself)
+gcloud run jobs update iscan-worker-dev --region="$REGION" --container=worker \
+  --update-env-vars=FAULT_INJECTION_FAIL_RUNS=false
 ```
 
 The incident closes by itself once fewer than 3 runs finished in the window (the email says so); the relay ignores
@@ -203,7 +211,16 @@ relay's dispatch.
 The issue says which step failed (triage, telemetry collection, agent, report validation). In any case:
 
 1. Open the incident from the email (Monitoring, **Alerting**). Is the failure rate still high?
-2. Stop the damage if needed: switch the dev worker off (`--instances=0`, owner guide step 17).
+2. Stop the damage if needed. The dev worker stops by itself when no run is waiting. To stop it now, find the
+   execution that is running and cancel it:
+
+   ```sh
+   gcloud run jobs executions list --job=iscan-worker-dev --region="$REGION" --limit=5
+   gcloud run jobs executions cancel EXECUTION-NAME --region="$REGION"
+   ```
+
+   An interrupted run is not lost: an execution started at least 5 minutes later takes it again. Until the cause is
+   fixed, start no new run in the dev app, because each one starts the worker again.
 3. Logs Explorer, this query, last hour:
    `severity>=WARNING AND jsonPayload.level:* AND (resource.labels.service_name="iscan-api-dev" OR resource.labels.job_name="iscan-worker-dev")`.
    `severity` is the entry's own severity, taken by Cloud Logging from the application's log line.
