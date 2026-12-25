@@ -7,13 +7,13 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from app.db import Database
 from app.extraction.settings import ExtractionSettings
 from app.extraction.stage import make_extraction_stage
-from app.models import Fact, SuppressionEntry
+from app.models import Fact, ProfileRun, SuppressionEntry
 from app.prompts import PromptSet
 from app.providers import Providers
 from app.redaction import RedactionGate, RedactionUnavailable
@@ -113,9 +113,8 @@ def test_one_call_per_field_group_with_the_prompt_of_the_prompt_set(engine: Engi
         if any(f.kind == "fact" for f in section.fields)
     ]
     assert groups == [sorted(g) for g in expected]
-    assert all(
-        call.instructions == PROMPTS.prompts["extraction"].instructions for call in adapter.calls
-    )
+    expected_text = PROMPTS.prompts["extraction"].instructions.replace("{language}", "en")
+    assert all(call.instructions == expected_text for call in adapter.calls)
 
 
 def test_the_source_is_sent_as_delimited_data_not_in_the_instructions(engine: Engine) -> None:
@@ -1253,7 +1252,7 @@ def test_text_that_is_not_from_a_stored_source_goes_through_the_detector(
     from tests.redaction.support import FakeDetector
 
     organisation_id, run_id, _source = setup(engine, "Acme Supplies SA. Zed Zorn founded it.")
-    sources, redaction, supplier = _load(Database(None, engine), run_id)
+    sources, redaction, supplier = _load(Database(None, engine), run_id, PROMPTS)
     source = _replace(sources[0], stored=None)
     detector = FakeDetector(found=["Zed Zorn"])
     gate = RedactionGate(lambda: [], Redactor(detector))
@@ -1265,3 +1264,61 @@ def test_text_that_is_not_from_a_stored_source_goes_through_the_detector(
 
     assert adapter.asked and all("Zed Zorn" not in a.data for a in adapter.asked)
     assert any("founded it" in piece for call in detector.calls for piece in call)
+
+
+# --- one language per card (F3) ---
+
+
+def _set_french(engine: Engine, run_id: uuid.UUID) -> None:
+    with Session(engine) as db:
+        db.execute(update(ProfileRun).where(ProfileRun.id == run_id).values(profile_language="fr"))
+        db.commit()
+
+
+def test_a_french_card_asks_for_french_values_and_keeps_the_quote_as_written(
+    engine: Engine,
+) -> None:
+    organisation_id, run_id, _source = setup(engine, "Acme makes closures for the food industry.")
+    _set_french(engine, run_id)
+    quote = "closures for the food industry"
+    adapter = scripted(
+        lambda asked: [
+            item(name, "Bouchons alimentaires", quote, asked.source_id)
+            if name == "main_products"
+            else not_found(name)
+            for name in asked.fields
+        ]
+    )
+
+    run_stage(engine, organisation_id, run_id, adapter)
+
+    assert adapter.calls
+    assert all("in the language fr" in call.instructions for call in adapter.calls)
+    fact = facts_of(engine, run_id)["main_products"]
+    assert (fact.value, fact.quote) == ("Bouchons alimentaires", quote)
+
+
+def test_a_prompt_set_without_the_language_still_works_and_its_values_are_english(
+    engine: Engine,
+) -> None:
+    """The private prompt set names the language only from its next version on."""
+    from app.extraction.stage import _load
+
+    _organisation_id, run_id, _source = setup(engine)
+    _set_french(engine, run_id)
+    extraction = PROMPTS.prompts["extraction"]
+    older = replace(
+        PROMPTS,
+        prompts={
+            **PROMPTS.prompts,
+            "extraction": replace(
+                extraction, instructions=extraction.instructions.replace("{language}", "English")
+            ),
+        },
+    )
+
+    _s, _r, asked = _load(Database(None, engine), run_id, PROMPTS)
+    _s, _r, unasked = _load(Database(None, engine), run_id, older)
+
+    assert asked is not None and asked.language == "fr"
+    assert unasked is not None and unasked.language == "en"

@@ -246,13 +246,10 @@ export const api = {
     call(() => client.GET("/runs/{id}/facts", { params: { path: { id } } })),
 
   /** The supplier card as a PDF, in the UI language, with the file name the server proposes. */
-  async downloadRunPdf(
-    id: string,
-    lang: Language,
-  ): Promise<ApiResult<{ blob: Blob; filename: string }>> {
+  async downloadRunPdf(id: string): Promise<ApiResult<{ blob: Blob; filename: string }>> {
     try {
       const raw = await client.GET("/runs/{id}/pdf", {
-        params: { path: { id }, query: { lang } },
+        params: { path: { id } },
         parseAs: "blob",
       });
       if (raw.response.ok && raw.data instanceof Blob) {

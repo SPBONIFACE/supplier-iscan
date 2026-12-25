@@ -58,4 +58,17 @@ export async function initI18n(language: Language = initialLanguage()): Promise<
   return i18n;
 }
 
+const inLanguage = new Map<Language, typeof i18n>();
+
+/** The same texts in one fixed language, for a part of the page that does not follow the switch: a
+ * supplier card stays in its profile language (spec F3). Give it to `I18nextProvider`. */
+export function fixedLanguage(language: Language): typeof i18n {
+  let instance = inLanguage.get(language);
+  if (!instance) {
+    instance = i18n.cloneInstance({ lng: language });
+    inLanguage.set(language, instance);
+  }
+  return instance;
+}
+
 export default i18n;

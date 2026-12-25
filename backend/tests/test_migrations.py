@@ -7,7 +7,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, text
 
 from app.auth.bootstrap import prepare_database
 from app.config import Settings
@@ -93,3 +93,48 @@ def test_the_migration_command_applies_the_migrations_to_database_url(
     main()  # a second run changes nothing
 
     assert TABLES <= set(inspect(empty_engine).get_table_names())
+
+
+def test_existing_runs_take_the_language_of_their_latest_chat(empty_engine: Engine) -> None:
+    ids = {name: f"00000000-0000-0000-0000-00000000000{n}" for n, name in enumerate("oabrsxyz")}
+    with empty_engine.connect() as connection:
+        command.upgrade(alembic_config(connection), "c7d1f4a82e56")
+        connection.execute(
+            text("INSERT INTO organisations (id, name, status) VALUES (:o, 'Org', 'active')"), ids
+        )
+        for identity in "ab":
+            connection.execute(
+                text(
+                    "INSERT INTO supplier_identities (id, organisation_id, legal_name, "
+                    "registry_ids, natural_person) VALUES (:i, :o, 'Acme', '{}', false)"
+                ),
+                {"i": ids[identity], "o": ids["o"]},
+            )
+        for session, language, day in (("x", "en", 1), ("y", "fr", 2)):
+            connection.execute(
+                text(
+                    "INSERT INTO identity_sessions (id, organisation_id, name, hints, transcript, "
+                    "candidates, registries, profile_language, ui_language, identity_id, "
+                    "created_at) VALUES (:s, :o, 'Acme', '{}', '[]', '[]', '{}', :l, 'en', :a, :d)"
+                ),
+                {
+                    "s": ids[session],
+                    "o": ids["o"],
+                    "a": ids["a"],
+                    "l": language,
+                    "d": f"2026-12-0{day}",
+                },
+            )
+        for run, identity in (("r", "a"), ("s", "b")):
+            connection.execute(
+                text(
+                    "INSERT INTO profile_runs (id, organisation_id, identity_id, status, stage, "
+                    "stop_requested, counts_against_quota, uncovered_sections) "
+                    "VALUES (:r, :o, :i, 'completed', 'assessment', false, true, '[]')"
+                ),
+                {"r": ids[run], "o": ids["o"], "i": ids[identity]},
+            )
+        upgrade_to_head(connection)
+        rows = connection.execute(text("SELECT id, profile_language FROM profile_runs")).all()
+
+    assert {str(row.id): row.profile_language for row in rows} == {ids["r"]: "fr", ids["s"]: "en"}

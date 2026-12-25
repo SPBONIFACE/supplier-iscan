@@ -484,7 +484,7 @@ def _share_a_word(value: str, quote: str) -> bool:
 
 
 def _quote_is_not_english(quote: str) -> bool:
-    """Whether the quote is in another language than English (values are in English): a Han,
+    """Whether the quote is in another language than English (for a value in English): a Han,
     Kana or Hangul character, or more stop-words of fr, de, es or it than of en."""
     if has_cjk(quote):
         return True
@@ -511,12 +511,25 @@ def _date_supported(value: str, quote: str) -> bool | None:
     return all(n in seen for n in others) or (named and any(n in seen for n in others))
 
 
-def value_supported(value: str, quote: str) -> bool:
+def _quote_is_in(quote: str, language: str) -> bool:
+    """Whether the quote is clearly in `language`: it has stop-words of it, and no other language
+    has more. A quote without a stop-word ("Food closures") is in no known language."""
+    if has_cjk(quote):
+        return False
+    words = _words(quote)
+    score = {lang: sum(w in stop for w in words) for lang, stop in _STOPWORDS.items()}
+    return score[language] > 0 and score[language] == max(score.values())
+
+
+def value_supported(value: str, quote: str, language: str = "en") -> bool:
     """A guard, not a truth test; the buyer reviews each fact against its quote. A value with
     digits: every number of the value must be a number of the quote (see `_numbers`); an ISO date
     is accepted when its year is in the quote, another numeric date by year, day and month. A
     value without digits: kept when it shares a meaningful word with the quote, or when the quote
-    is not in English (a translation). There is no boolean field kind, so "Yes" follows this rule.
+    is in another language than the value (a translation). There is no boolean field kind, so
+    "Yes" follows this rule. `language` is the one the values are written in. Most sources are in
+    English, so a French value is dropped only against a quote that is clearly in French: a short
+    label such as "Food closures" must not lose its translation.
     A wrong figure that also occurs in the quote passes; #22 measures accuracy."""
     value = normalise(value)
     if not value:
@@ -529,4 +542,6 @@ def value_supported(value: str, quote: str) -> bool:
         return dated
     if _DIGITS.search(value):
         return all(_found(token, in_quote) for token in _GROUPED.findall(value))
-    return _share_a_word(value, quote) or _quote_is_not_english(quote)
+    if _share_a_word(value, quote):
+        return True
+    return _quote_is_not_english(quote) if language == "en" else not _quote_is_in(quote, language)

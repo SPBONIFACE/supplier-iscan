@@ -120,9 +120,8 @@ describe("approve", () => {
     expect(mocks.getRun).toHaveBeenCalledTimes(2); // the count is read again from the run
   });
 
-  it("shows who approved a fact in the active locale (French)", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+  it("shows who approved a fact in the language of the card (French)", async () => {
+    mocks.getRun.mockResolvedValue(ok(makeRun({ profile_language: "fr" })));
     const panel = await openCard();
     const legal = row("Forme juridique");
     expect(

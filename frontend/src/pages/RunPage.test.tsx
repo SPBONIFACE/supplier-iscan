@@ -30,6 +30,7 @@ const run = (changes: Partial<Run> = {}): Run => ({
   supplier_website: "https://ardentis-france.example",
   supplier_country: "FR",
   supplier_sector: "Industrial automation",
+  profile_language: "en",
   natural_person: false,
   status: "running",
   stage: "collection",

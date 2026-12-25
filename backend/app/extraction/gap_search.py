@@ -319,7 +319,7 @@ def _extract(
     """Only the empty fields, only from the new sources, under every rule of `judge`. Returns
     the number of facts found and the outcome."""
     database = context.database
-    sources, redaction, supplier = _load(database, context.run_id)
+    sources, redaction, supplier = _load(database, context.run_id, prompts)
     new = [source for source in sources if source.id in new_ids]
     kept: KeptValues = {}
     tally = Tally()

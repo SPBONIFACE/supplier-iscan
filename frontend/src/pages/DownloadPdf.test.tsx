@@ -60,7 +60,7 @@ beforeEach(async () => {
 });
 
 describe("Download PDF on the supplier card", () => {
-  it("downloads the PDF in the UI language with the file name of the server", async () => {
+  it("downloads the PDF with the file name of the server", async () => {
     const user = userEvent.setup();
     mocks.downloadRunPdf.mockResolvedValue(
       ok({ blob, filename: "supplier-card-corvane-20261105.pdf" }),
@@ -71,26 +71,39 @@ describe("Download PDF on the supplier card", () => {
     await user.click(within(panel).getByRole("button", { name: "Download PDF" }));
 
     await waitFor(() => expect(clicks).toHaveLength(1));
-    expect(mocks.downloadRunPdf).toHaveBeenCalledWith(expect.any(String), "en");
+    expect(mocks.downloadRunPdf).toHaveBeenCalledWith(expect.any(String));
     expect(clicks[0]?.download).toBe("supplier-card-corvane-20261105.pdf");
     expect(clicks[0]?.href).toBe("blob:test");
     expect(await within(panel).findByText("The PDF has been downloaded.")).toBeTruthy();
     await expectNoSeriousIssues(container);
   });
 
-  it("asks for the French file when the interface is in French", async () => {
-    const user = userEvent.setup();
-    await i18n.changeLanguage("fr");
-    mocks.downloadRunPdf.mockResolvedValue(ok({ blob, filename: "supplier-card-x.pdf" }));
-    renderApp(CARD_PATH);
-    const panel = await screen.findByRole("article");
+  it.each([
+    ["fr", "en", "Télécharger le PDF"],
+    ["en", "fr", "Download PDF"],
+  ] as const)(
+    "keeps a %s card in its language when the interface is in %s",
+    async (card, ui, button) => {
+      const user = userEvent.setup();
+      await i18n.changeLanguage(ui);
+      mocks.getRun.mockResolvedValue(ok(makeRun({ profile_language: card })));
+      mocks.downloadRunPdf.mockResolvedValue(ok({ blob, filename: "supplier-card-x.pdf" }));
+      renderApp(CARD_PATH);
+      const panel = await screen.findByRole("article");
 
-    await user.click(await within(panel).findByRole("button", { name: "Télécharger le PDF" }));
+      await user.click(await within(panel).findByRole("button", { name: button }));
 
-    await waitFor(() =>
-      expect(mocks.downloadRunPdf).toHaveBeenCalledWith(expect.any(String), "fr"),
-    );
-  });
+      await waitFor(() => expect(mocks.downloadRunPdf).toHaveBeenCalledWith(expect.any(String)));
+      expect(panel.getAttribute("lang")).toBe(card);
+      expect(mocks.getProfileDefinition).toHaveBeenCalledWith(card);
+      expect(mocks.getProfileDefinition).not.toHaveBeenCalledWith(ui);
+      // The page around the card keeps the language of the switch.
+      expect(document.documentElement.lang).toBe(ui);
+      expect(
+        screen.getByRole("button", { name: ui === "en" ? "Sign out" : "Se déconnecter" }),
+      ).toBeTruthy();
+    },
+  );
 
   it("shows a generating state, ignores a second click, and is operable with the keyboard", async () => {
     const user = userEvent.setup();

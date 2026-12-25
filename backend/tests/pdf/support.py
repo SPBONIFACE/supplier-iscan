@@ -33,6 +33,7 @@ def run_out(**changes: Any) -> RunOut:
         "supplier_country": "France",
         "supplier_sector": "Forgeage de précision",
         "natural_person": False,
+        "profile_language": "en",
         "status": "completed",
         "stage": "assessment",
         "stop_requested": False,

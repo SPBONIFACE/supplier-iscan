@@ -128,6 +128,8 @@ class Supplier:
     # The parent group of the entity (#195): its evidence is kept, labelled "Group level".
     group_name: str | None = None
     group_website: str | None = None
+    # The language the values are written in: the run's, when the prompt set asks for it.
+    language: str = "en"
 
     def text(self) -> str:
         # Quoted, so that the name detector keeps it apart from the next line (see retrieval).
@@ -387,7 +389,8 @@ def judge(
         tally.grounding_failures += 1
         tally.other_group_entity += 1
         return None
-    if not value_supported(item.value, quote):  # a guard on figures: counted as invalid
+    language = supplier.language if supplier is not None else "en"
+    if not value_supported(item.value, quote, language):  # a guard on figures: counted as invalid
         tally.invalid_items += 1
         return None
     if other is not None:
@@ -432,6 +435,8 @@ def ask(
         # Passes the gate below with the rest of the data. A caller without an identity (the
         # reference-set harness) gets a neutral line, never a missing value.
         values["supplier"] = supplier.text() if supplier else "Legal name: not given"
+    if "language" in prompts.placeholders(PROMPT_ID):
+        values["language"] = supplier.language if supplier else "en"
     rendered = prompts.render(PROMPT_ID, values)
     log_render(rendered)
     head, found, tail = rendered.data.partition(marker)
@@ -501,7 +506,7 @@ def make_extraction_stage(
 
     def extract(context: StageContext) -> StageOutcome | None:
         database = context.database
-        sources, redaction, supplier = _load(database, context.run_id)
+        sources, redaction, supplier = _load(database, context.run_id, prompts)
         with database.session() as db:
             stored = set(db.scalars(select(Fact.field).where(Fact.run_id == context.run_id)))
         todo = [(name, items) for name, items in groups if any(i.id not in stored for i in items)]
@@ -751,8 +756,10 @@ def _ask_safely(
 
 
 def _load(
-    database: Database, run_id: uuid.UUID
+    database: Database, run_id: uuid.UUID, prompts: PromptSet
 ) -> tuple[list[SourceText], IdentityRedaction, Supplier | None]:
+    # A prompt set that does not name the language keeps writing the values in English.
+    names_language = "language" in prompts.placeholders(PROMPT_ID)
     with database.session() as db:
         run = db.get(ProfileRun, run_id)
         identity = (
@@ -809,6 +816,7 @@ def _load(
                 identity.natural_person,
                 identity.group_name,
                 identity.group_website,
+                run.profile_language if run and names_language else "en",
             )
             if identity
             else None

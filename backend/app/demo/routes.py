@@ -199,6 +199,7 @@ def _card_run(row: DemoProfile) -> RunOut:
             "supplier_country": header.supplier_country,
             "supplier_sector": header.supplier_sector,
             "natural_person": False,
+            "profile_language": "en",  # not read: a demo card follows the UI language
             "status": header.status,
             "stage": "assessment",
             "stop_requested": False,

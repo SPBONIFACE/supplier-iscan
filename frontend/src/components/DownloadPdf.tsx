@@ -1,4 +1,5 @@
-// "Download PDF" on the supplier card (spec F9): the server builds the file in the UI language; the button
+// "Download PDF" on the supplier card (spec F9): the server builds the file in the
+// profile language of the run (a demo profile: in the UI language); the button
 // shows a generating state, is disabled while the request runs, and reports a failure in plain words.
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,10 +37,9 @@ export function DownloadPdf({ runId, unavailableReason, demo = false }: Props) {
     setBusy(true);
     setProblem(null);
     setDone(false);
-    const language = i18n.language === "fr" ? "fr" : "en";
     const result = await (demo
-      ? api.downloadDemoProfilePdf(runId, language)
-      : api.downloadRunPdf(runId, language));
+      ? api.downloadDemoProfilePdf(runId, i18n.language === "fr" ? "fr" : "en")
+      : api.downloadRunPdf(runId));
     setBusy(false);
     if (result.ok) {
       save(result.data.blob, result.data.filename);

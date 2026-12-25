@@ -81,6 +81,7 @@ class ProfileRun(OrganisationOwned, Base):
     __table_args__ = (
         CheckConstraint(_in("status", RUN_STATUSES), name="status"),
         CheckConstraint(_in("stage", RUN_STAGES), name="stage"),
+        CheckConstraint("profile_language IN ('en', 'fr')", name="profile_language"),
         CheckConstraint(
             "pause_dependency IS NULL OR " + _in("pause_dependency", RUN_DEPENDENCIES),
             name="pause_dependency",
@@ -91,6 +92,9 @@ class ProfileRun(OrganisationOwned, Base):
     # Null once the profile is deleted (#43): the deleted record keeps no link to the supplier.
     identity_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_identities.id"))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # The language of the card and its PDF, copied from the identity chat when the run starts: the
+    # chat has a shorter retention than the profile.
+    profile_language: Mapped[str] = mapped_column(String(2), default="en", server_default="en")
     status: Mapped[str] = mapped_column(String(30), default="queued")
     # The stage being executed (or to execute next); earlier stages are complete.
     stage: Mapped[str] = mapped_column(String(20), default="identity")

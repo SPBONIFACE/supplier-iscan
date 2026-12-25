@@ -86,30 +86,24 @@ def test_the_member_downloads_the_card_with_a_safe_file_name(
     assert metadata_of(response.content)["/aigeneratedcontent"] == "true"
 
 
-def test_the_language_defaults_to_english_and_french_is_available(
-    client: TestClient, engine: Engine
-) -> None:
+def in_french(engine: Engine, run_id: object) -> None:
+    with Session(engine) as db:
+        db.execute(update(ProfileRun).where(ProfileRun.id == run_id).values(profile_language="fr"))
+        db.commit()
+
+
+def test_the_file_is_in_the_profile_language_of_the_run(client: TestClient, engine: Engine) -> None:
     user = create_user(engine)
     token = create_session(engine, user.id)
     run_id = finished_run(engine, user.organisation_id, "Acme Supplies SA")
 
-    default = pdf(client, token, run_id)
-    french = pdf(client, token, run_id, "?lang=fr")
+    default = pdf(client, token, run_id, "?lang=fr")  # an old page still sends it: ignored
+    in_french(engine, run_id)
+    french = pdf(client, token, run_id)
 
     assert "No public evidence found" in flat_text_of(default.content)
     assert "Aucune preuve publique trouvée" in flat_text_of(french.content)
     assert metadata_of(french.content)["/contentlanguage"] == "fr"
-
-
-def test_another_language_is_a_validation_error(client: TestClient, engine: Engine) -> None:
-    user = create_user(engine)
-    token = create_session(engine, user.id)
-    run_id = finished_run(engine, user.organisation_id, "Acme Supplies SA")
-
-    response = send_with_session(client, "GET", f"/runs/{run_id}/pdf?lang=de", token)
-
-    assert response.status_code == 422
-    assert_matches_contract(response, "/runs/{id}/pdf", "get")
 
 
 def test_another_organisations_run_an_unknown_run_and_the_administrator_get_the_same_404(
@@ -199,7 +193,8 @@ def test_the_disclaimer_comes_from_the_configured_content_file(
     run_id = finished_run(engine, user.organisation_id, "Acme Supplies SA")
 
     english = flat_text_of(pdf(client, token, run_id).content)
-    french = flat_text_of(pdf(client, token, run_id, "?lang=fr").content)
+    in_french(engine, run_id)
+    french = flat_text_of(pdf(client, token, run_id).content)
 
     assert "OWNER TEXT EN" in english and "[Disclaimer" not in english
     assert "TEXTE PROPRIÉTAIRE FR" in french

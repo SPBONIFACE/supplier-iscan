@@ -8,9 +8,8 @@ called; nothing of the supplier's content is logged.
 
 import re
 import unicodedata
-from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import select
 
 from app.buyer.routes import get_buyer_inputs
@@ -19,6 +18,7 @@ from app.models import Organisation, ProfileRun
 from app.organisations.scope import MemberContentScoped
 from app.pdf.disclaimer import DisclaimerError, disclaimer_text
 from app.pdf.render import CardInput, PdfUnavailable, render_pdf
+from app.pdf.strings import Lang
 from app.runs.routes import _one, get_assessment, list_facts
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -44,7 +44,6 @@ def get_run_pdf(
     scope: MemberContentScoped,
     db: DbSession,
     request: Request,
-    lang: Annotated[Literal["en", "fr"], Query()] = "en",
 ) -> Response:
     run = scope.get(db, ProfileRun, id)  # the one 404 for an unknown or another organisation's run
     if run.status in IN_PROGRESS_STATUSES:
@@ -53,6 +52,7 @@ def get_run_pdf(
         raise HTTPException(status.HTTP_409_CONFLICT, detail=NO_PROFILE)
 
     settings = request.app.state.settings
+    lang: Lang = "fr" if run.profile_language == "fr" else "en"  # one language per card (F3)
     organisation = db.scalar(
         select(Organisation.name).where(Organisation.id == scope.organisation_id)
     )
