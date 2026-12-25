@@ -19,6 +19,7 @@ from app.collection import source_store
 from app.collection.budget import RequestBudget
 from app.collection.collector import Collector, RetrieveFn
 from app.collection.failures import RetrievalFailed
+from app.collection.french_source import store_french_source
 from app.collection.gleif_source import store_gleif_source
 from app.collection.limiter import DomainRateLimiter
 from app.collection.retrieval import IdentityRecord, make_retriever
@@ -57,7 +58,7 @@ def make_collection_stage(
     allow_unredacted: bool = False,
     client_factory: Callable[..., GuardedClient] | None = None,
     prompt_set: PromptSet | None = None,
-    gleif_fetch: Fetch | None = None,
+    register_fetch: Fetch | None = None,
 ) -> Stage:
     """The `collection` stage. `client_factory` is for tests (a client over a mock transport).
 
@@ -86,6 +87,7 @@ def make_collection_stage(
                 identity.group_website,
             )
             lei = (identity.registry_ids or {}).get("lei")
+            natural_person = identity.natural_person
             redaction = identity_redaction(db, context.run_id)
             # Owner decision (3 Nov 2026): a natural person's name and address are hidden from the
             # provider, so with no website to anchor it the query would identify nobody.
@@ -127,14 +129,20 @@ def make_collection_stage(
 
             retriever = budgeted
 
-        # The GLEIF source first (#142): stored before anything else, so the extraction reads it
-        # first. GLEIF unavailable: the run goes on, and the failure log says so.
-        def store_gleif(source: SourceRecord) -> None:
+        # The official registers first (#142): stored before anything else, so the extraction
+        # reads them first. One is unavailable: the run goes on, and the failure log says so.
+        def store_register(source: SourceRecord) -> None:
             store_source(database, context.run_id, context.organisation_id, source)
 
-        gleif_failure = store_gleif_source(
-            lei if isinstance(lei, str) else None, store_gleif, gleif_fetch
-        )
+        lei = lei if isinstance(lei, str) else None
+        register_failures = [
+            failure
+            for failure in (
+                store_gleif_source(lei, store_register, register_fetch),
+                store_french_source(lei, natural_person, store_register, register_fetch),
+            )
+            if failure
+        ]
         # Every outbound request of the run, permission checks included, passes this budget.
         budget = RequestBudget(limits.max_requests, limits.max_domains)
         limiter = DomainRateLimiter(database, limits.min_delay_seconds, context.check_stop)
@@ -169,7 +177,7 @@ def make_collection_stage(
                 run.identity_to_verify = result.identity_to_verify
             # A stage executed again replaces its log instead of doubling it.
             db.execute(delete(RunFailure).where(RunFailure.run_id == context.run_id))
-            failures = [gleif_failure, *result.failures] if gleif_failure else result.failures
+            failures = [*register_failures, *result.failures]
             for position, failure in enumerate(failures):
                 db.add(
                     RunFailure(
