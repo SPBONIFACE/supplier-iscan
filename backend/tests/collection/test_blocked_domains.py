@@ -21,7 +21,7 @@ from tests.http_client.support import PUBLIC_V4
 
 NAME = "Acme Supplies SA"
 SITE = f"https://{HOST}/"
-NEVER = "linkedin.com"  # the shipped never-contact default (#186)
+NEVER = ("linkedin.com", "pappers.fr")  # the shipped never-contact default (#186)
 PRESS = "press.example"
 DIRECTORY = "directory.example"
 ROBOTS = f"User-agent: *\nDisallow: /wp-admin/\nSitemap: https://{HOST}/sitemap_index.xml\n"
@@ -62,7 +62,7 @@ def test_a_website_that_answers_with_a_bot_check_is_logged_once_and_left_out() -
     assert [(f.url, f.strategy, f.kind) for f in on_host] == [(SITE, "website", "bot_check")]
     on_site = [path for host, path in _requested(site) if host == HOST]
     assert on_site == ["robots.txt", ".well-known/tdmrep.json", ""]  # no sitemap, no other page
-    assert asked == [tuple(sorted((HOST, NEVER)))]  # the provider is told to leave the domain out
+    assert asked == [tuple(sorted((HOST, *NEVER)))]  # the provider is told to leave the domain out
     # The own-domain addresses took no slot; the website's unused pages went to third parties:
     # 4 retrieval slots + crawl_pages (6) = 8 third-party pages.
     assert [r.url for r in stored] == third
@@ -115,7 +115,7 @@ def test_a_domain_closed_during_retrieval_leads_to_one_more_request_without_it()
 
     collector.collect(SITE, NAME, retrieve)
 
-    assert asked == [(NEVER,), tuple(sorted((DIRECTORY, NEVER)))]
+    assert asked == [NEVER, tuple(sorted((DIRECTORY, *NEVER)))]
     assert f"https://{PRESS}/1" in [r.url for r in stored]
 
 
@@ -130,7 +130,7 @@ def test_no_second_request_when_no_domain_closed() -> None:
 
     collector.collect(SITE, NAME, retrieve)
 
-    assert asked == [(NEVER,)]
+    assert asked == [NEVER]
 
 
 def test_a_page_refused_by_one_robots_rule_does_not_close_the_domain() -> None:
@@ -231,22 +231,22 @@ def test_the_provider_is_told_to_exclude_linkedin_from_the_first_request() -> No
 
     collector.collect(SITE, NAME, retrieve)
 
-    assert asked and "linkedin.com" in asked[0]
+    assert asked and {"linkedin.com", "pappers.fr"} <= set(asked[0])
 
 
-@pytest.mark.parametrize("host", ["www.linkedin.com", "fr.linkedin.com", "linkedin.com"])
-def test_a_returned_linkedin_address_is_not_requested_and_logged_once(host: str) -> None:
+@pytest.mark.parametrize(
+    "host", ["www.linkedin.com", "fr.linkedin.com", "linkedin.com", "www.pappers.fr"]
+)
+def test_a_suggested_never_contact_address_is_not_requested_and_not_logged(host: str) -> None:
     pages = {(HOST, "/"): html("<p>Acme Supplies SA</p>"), (PRESS, "/1"): html("<p>Acme press</p>")}
     collector, site, stored, _sleeps, _ = make_collector(pages)
     urls = [f"https://{host}/company/acme", f"https://{host}/in/someone", f"https://{PRESS}/1"]
 
     result = collector.collect(SITE, NAME, lambda _l, _e: urls)
 
-    assert not [h for h, _p in _requested(site) if h.endswith("linkedin.com")]
-    rows = [f for f in result.failures if f.kind == "not_contacted"]
-    assert [f.url for f in rows] == [f"https://{host}/company/acme"]
-    assert "terms do not allow automated collection" in rows[0].message
-    assert [r.url for r in stored if "linkedin" in r.url] == []
+    assert host not in {h for h, _p in _requested(site)}
+    assert not [f for f in result.failures if f.url and host in f.url]
+    assert not [r.url for r in stored if host in r.url]
     assert f"https://{PRESS}/1" in [r.url for r in stored]
 
 
@@ -288,7 +288,10 @@ def test_an_empty_setting_lists_no_domain() -> None:
     from app.collection.settings import load_collection_settings
 
     assert load_collection_settings({"COLLECT_NEVER_CONTACT_HOSTS": ""}).never_contact_hosts == ()
-    assert load_collection_settings({}).never_contact_hosts == ("linkedin.com",)
+    assert load_collection_settings({}).never_contact_hosts == (
+        "linkedin.com",
+        "pappers.fr",
+    )
     RESOLVER.answers[LINKEDIN] = [PUBLIC_V4]
     pages = {
         (HOST, "/"): html("<p>Acme</p>"),

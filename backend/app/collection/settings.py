@@ -28,10 +28,10 @@
 - `COLLECT_LOW_VALUE_HOSTS` (business directories and phone listings, see `LOW_VALUE_HOSTS`):
   comma-separated host suffixes; the retrieval ranking puts their addresses last, never drops
   them. An empty value disables the list.
-- `COLLECT_NEVER_CONTACT_HOSTS` (`linkedin.com`, #186): comma-separated host suffixes of sites whose
-  terms forbid automated collection. A host matches when it equals a suffix or ends with "." and
-  the suffix. Such a domain is named to the retrieval provider as excluded from the first request
-  and is never requested (no robots.txt, no page); an empty value lists none.
+- `COLLECT_NEVER_CONTACT_HOSTS` (`linkedin.com,pappers.fr`, #186): comma-separated host suffixes of
+  sites that do not accept automated collection. A host matches when it equals a suffix or ends
+  with "." and the suffix. Such a domain is named to the retrieval provider as excluded from the
+  first request and is never requested (no robots.txt, no page); an empty value lists none.
 - `COLLECT_RESERVED_INDEPENDENT` (6): page slots of `COLLECT_MAX_PAGES` kept for addresses outside
   the supplier's website; the website crawl stores at most `max_pages` minus this (never below 1).
 - `COLLECT_MAX_LINKED_PDFS` (3): PDFs followed per run from retrieved pages of other sites.
@@ -61,7 +61,7 @@ LOW_VALUE_HOSTS = (
     "northdata.com", "firmenwissen.de", "wlw.de", "moneyhouse.ch", "bizapedia.com",
     "yelp.com", "yellowpages.com",
 )  # fmt: skip
-NEVER_CONTACT_HOSTS = ("linkedin.com",)
+NEVER_CONTACT_HOSTS = ("linkedin.com", "pappers.fr")
 
 
 @dataclass(frozen=True)
