@@ -177,6 +177,6 @@ service account needs `roles/cloudtrace.agent`, `roles/monitoring.metricWriter` 
 (owner guide). Self-hosters keep using any OTLP collector; export stays off when the endpoint is empty.
 
 Notes to confirm at the first deploy: (1) the sidecar's resource labels for the Prometheus metrics (a PromQL query
-may need a label such as `job`); (2) Cloud Logging reads `severity`, while the application logs `level`, so the
-log entries show as default severity until the log format gains a `severity` field (follow-up, with #53);
+may need a label such as `job`); (2) the application writes `severity` next to `level`; Cloud Logging makes it the
+entry's own severity, so filter on `severity` (not `jsonPayload.severity`);
 (3) the CPU split: API 2 + sidecar 1 = 3 vCPU, which Cloud Run may require rounding for the instance.

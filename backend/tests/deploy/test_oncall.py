@@ -173,6 +173,25 @@ def test_fixture_names_are_checked(name: str) -> None:
         oncall.from_fixture(name)
 
 
+def test_the_live_log_query_filters_on_the_severity_of_the_application_lines() -> None:
+    sent: list[str] = []
+
+    def http(method: str, url: str, headers: Mapping[str, str], body: bytes | None) -> Any:
+        if url.endswith("/entries:list") and body is not None:
+            sent.append(json.loads(body)["filter"])
+        return {}
+
+    oncall.from_cloud("a-project", incident(), http, NOW)
+
+    ((since, conditions),) = [query.split(" AND ", 1) for query in sent]
+    assert since.startswith('timestamp>="')
+    assert conditions == (
+        "severity>=WARNING AND jsonPayload.level:* "
+        'AND (resource.labels.service_name="iscan-api-dev" '
+        'OR resource.labels.worker_pool_name="iscan-worker-dev")'
+    )
+
+
 # ---- report schema
 
 

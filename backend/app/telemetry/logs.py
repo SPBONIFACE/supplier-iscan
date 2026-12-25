@@ -1,9 +1,11 @@
 """JSON logs on standard output, with the trace and span ids of the current span (#51).
 
-A log entry has a fixed set of fields: `timestamp`, `level`, `service`, `logger`, `message`,
-`trace_id`, `span_id`, and for an exception `error_type` and `error_stack` (the frames: file, line,
-function). Never the text of an exception, which an SDK can fill with the request, and never
-extra attributes: what is written is the message that our own code chose.
+A log entry has a fixed set of fields: `timestamp`, `level`, `severity`, `service`, `logger`,
+`message`, `trace_id`, `span_id`, and for an exception `error_type` and `error_stack` (the frames:
+file, line, function). `severity` is the level as Cloud Logging reads it: it takes the field out of
+the line and makes it the severity of the entry. Never the text of an exception, which an SDK can
+fill with the request, and never extra attributes: what is written is the message that our own code
+chose.
 
 SDK debug logging stays off (QA note of #11). The environment variables that switch it on are
 removed before the SDKs are imported, and whatever their loggers emit below WARNING is dropped by a
@@ -53,6 +55,20 @@ UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 _HANDLER_NAME = "supplier-iscan-json"
 
 
+def _severity(levelno: int) -> str:
+    """The Cloud Logging severity of a numeric level. A level of our own or of a library (uvicorn's
+    TRACE, 5) takes the nearest standard one below it, and DEBUG under that."""
+    if levelno >= logging.CRITICAL:
+        return "CRITICAL"
+    if levelno >= logging.ERROR:
+        return "ERROR"
+    if levelno >= logging.WARNING:
+        return "WARNING"
+    if levelno >= logging.INFO:
+        return "INFO"
+    return "DEBUG"
+
+
 class JsonFormatter(logging.Formatter):
     def __init__(self, service: str) -> None:
         super().__init__()
@@ -64,6 +80,7 @@ class JsonFormatter(logging.Formatter):
                 timespec="milliseconds"
             ),
             "level": record.levelname,
+            "severity": _severity(record.levelno),
             "service": self._service,
             "logger": record.name,
             "message": record.getMessage(),
