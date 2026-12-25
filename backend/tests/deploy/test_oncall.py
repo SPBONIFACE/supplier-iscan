@@ -3,6 +3,7 @@ and caps, the report schema, the issue body on success and on failure, and the f
 No network, no key: GitHub is an in-memory fake."""
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -171,6 +172,28 @@ def test_unknown_fields_are_dropped_and_volume_is_capped() -> None:
 def test_fixture_names_are_checked(name: str) -> None:
     with pytest.raises(SystemExit):
         oncall.from_fixture(name)
+
+
+def test_the_live_log_query_filters_on_the_severity_of_the_application_lines() -> None:
+    sent: list[str] = []
+
+    def http(method: str, url: str, headers: Mapping[str, str], body: bytes | None) -> Any:
+        if url.endswith("/entries:list") and body is not None:
+            sent.append(json.loads(body)["filter"])
+        return {}
+
+    oncall.from_cloud("a-project", incident(), http, NOW)
+    # The job's name as deploy.sh gives it, so that a rename there fails here.
+    deploy = (ROOT / "deploy" / "deploy.sh").read_text()
+    ((job_prefix,),) = [re.findall(r'^worker_job="(.+)\$env_name"$', deploy, re.MULTILINE)]
+
+    ((since, conditions),) = [query.split(" AND ", 1) for query in sent]
+    assert since.startswith('timestamp>="')
+    assert conditions == (
+        "severity>=WARNING AND jsonPayload.level:* "
+        'AND (resource.labels.service_name="iscan-api-dev" '
+        f'OR resource.labels.job_name="{job_prefix}dev")'
+    )
 
 
 # ---- report schema

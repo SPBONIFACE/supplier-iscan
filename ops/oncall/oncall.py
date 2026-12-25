@@ -315,9 +315,11 @@ def from_cloud(project: str, incident: Incident, http: Http, now: datetime) -> d
     env = incident.environment
     log_filter = (
         f'timestamp>="{since.strftime("%Y-%m-%dT%H:%M:%SZ")}" '
-        'AND jsonPayload.level=("WARNING" OR "ERROR" OR "CRITICAL") '
+        # The entry's own severity; `level` keeps to the application's lines (request logs of
+        # 4xx and 5xx have a severity too, and would use up the entry limit).
+        "AND severity>=WARNING AND jsonPayload.level:* "
         f'AND (resource.labels.service_name="iscan-api-{env}" '
-        f'OR resource.labels.worker_pool_name="iscan-worker-{env}")'
+        f'OR resource.labels.job_name="iscan-worker-{env}")'
     )
     listed = http(
         "POST",

@@ -1,6 +1,7 @@
 """Telemetry (#51): the allow-list, JSON logs, SDK debug logging off, configuration, an unreachable
 collector, the database statement timeout, the first-start administrator line."""
 
+import json
 import logging
 import socket
 import time
@@ -24,7 +25,7 @@ from app.telemetry import (
     failure_rate,
     span,
 )
-from app.telemetry.logs import SDK_LOG_VARIABLES, configure_logging
+from app.telemetry.logs import SDK_LOG_VARIABLES, JsonFormatter, configure_logging
 from app.telemetry.setup import build_telemetry
 from tests.providers.support import CONTEXT, SENTINEL_KEY, Company, Recorder, fixture, make_meter
 from tests.providers.test_adapters import STRUCTURING_CASES
@@ -95,6 +96,47 @@ def test_a_log_entry_has_the_fixed_fields_and_the_ids_of_the_current_span(
     assert error["error_type"] == "ValueError"
     assert "secret@example.test" not in recording.stream.getvalue()
     assert inside["timestamp"].endswith("+00:00")
+
+
+@pytest.mark.parametrize(
+    ("levelno", "severity"),
+    [
+        (logging.DEBUG, "DEBUG"),
+        (logging.INFO, "INFO"),
+        (logging.WARNING, "WARNING"),
+        (logging.ERROR, "ERROR"),
+        (logging.CRITICAL, "CRITICAL"),
+        (5, "DEBUG"),  # uvicorn's TRACE
+        (25, "INFO"),
+        (35, "WARNING"),
+        (45, "ERROR"),
+        (60, "CRITICAL"),
+    ],
+)
+def test_the_severity_is_a_cloud_logging_value_for_any_numeric_level(
+    levelno: int, severity: str
+) -> None:
+    record = logging.LogRecord("tests.telemetry", levelno, __file__, 1, "line", None, None)
+
+    entry = json.loads(JsonFormatter("test").format(record))
+
+    assert entry["severity"] == severity
+    assert entry["level"] == record.levelname  # unchanged
+
+
+def test_every_written_line_has_a_severity(recording: Recording) -> None:
+    logger = logging.getLogger("tests.telemetry")
+    logger.info("one")
+    logger.warning("two")
+    try:
+        raise ValueError("x")
+    except ValueError:
+        logger.exception("three")
+    logger.critical("four")
+
+    lines = recording.logs()
+    assert [line["severity"] for line in lines] == ["INFO", "WARNING", "ERROR", "CRITICAL"]
+    assert lines[2]["error_type"] == "ValueError"
 
 
 def test_the_application_loggers_write_under_plain_uvicorn(recording: Recording) -> None:
