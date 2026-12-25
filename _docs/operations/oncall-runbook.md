@@ -205,7 +205,7 @@ The issue says which step failed (triage, telemetry collection, agent, report va
 1. Open the incident from the email (Monitoring, **Alerting**). Is the failure rate still high?
 2. Stop the damage if needed: switch the dev worker off (`--instances=0`, owner guide step 17).
 3. Logs Explorer, this query, last hour:
-   `severity>=WARNING AND jsonPayload.level:* AND (resource.labels.service_name="iscan-api-dev" OR resource.labels.worker_pool_name="iscan-worker-dev")`.
+   `severity>=WARNING AND jsonPayload.level:* AND (resource.labels.service_name="iscan-api-dev" OR resource.labels.job_name="iscan-worker-dev")`.
    `severity` is the entry's own severity, taken by Cloud Logging from the application's log line.
    `jsonPayload.level:*` keeps only the application's lines, not Cloud Run's request logs.
    Read `error_type` and `error_stack`; copy a `trace_id`.

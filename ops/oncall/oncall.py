@@ -319,7 +319,7 @@ def from_cloud(project: str, incident: Incident, http: Http, now: datetime) -> d
         # 4xx and 5xx have a severity too, and would use up the entry limit).
         "AND severity>=WARNING AND jsonPayload.level:* "
         f'AND (resource.labels.service_name="iscan-api-{env}" '
-        f'OR resource.labels.worker_pool_name="iscan-worker-{env}")'
+        f'OR resource.labels.job_name="iscan-worker-{env}")'
     )
     listed = http(
         "POST",
