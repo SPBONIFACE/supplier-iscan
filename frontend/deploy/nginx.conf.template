@@ -6,16 +6,10 @@
 # to the API (the /api prefix is removed: the API serves at its root, as openapi.yaml says), so the session
 # cookie belongs to one site.
 
-# The access log line has the path only: never the query string, a cookie or any header (#51). Any path
-# that mentions "invitations" (the invitation token sits in it), with or without /api, in any letter case,
-# is logged without the rest. $uri is nginx's own normalised form (percent-encoding decoded, "//" merged),
-# taken before the /api prefix is removed, so variants such as /api//invitations/T or /%69nvitations/T match too.
-# (The first "set" of the server block runs before the location's rewrite.)
-map $iscan_original_uri $iscan_logged_path {
-  ~*invitations "/invitations/[redacted]";
-  default $iscan_original_uri;
-}
-log_format iscan_path '$request_method $iscan_logged_path $status $body_bytes_sent ${request_time}s upstream=$upstream_status';
+# The access log line has the path only: never the query string, a cookie or any header (#51).
+# $iscan_original_uri is nginx's own normalised $uri (percent-encoding decoded, "//" merged), taken before the
+# /api prefix is removed (the first "set" of the server block runs before the location's rewrite).
+log_format iscan_path '$request_method $iscan_original_uri $status $body_bytes_sent ${request_time}s upstream=$upstream_status';
 
 server {
   listen 8080;

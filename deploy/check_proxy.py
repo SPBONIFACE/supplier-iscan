@@ -10,8 +10,8 @@ pointed at it with API_UPSTREAM_URL, on a throwaway Docker network. Then checks 
   - a POST body is passed on and a body over the limit is refused;
   - `/invitations` (the page of the link `/invitations#<token>`) is served with `Referrer-Policy:
     no-referrer`;
-  - the access log has the path, never the query string, a cookie, an invitation token in a path
-    or in the body of `POST /api/invitations/check` and `/accept`;
+  - the access log has the path, never the query string, a cookie or the invitation token sent in
+    the body of `POST /api/invitations/check` and `/accept`;
   - bad API_UPSTREAM_URL values stop the container.
 No secret is used; the marker values below are made up.
 """
@@ -44,20 +44,8 @@ STUB_CONF = (
     + "|".join(f"{name}={value}" for name, value in STUB_FIELDS.items())
     + '"; } }'
 )
-# Every way to write an invitation path that must stay out of the logs.
-INVITATION_PATHS = (
-    "/invitations/{}",
-    "/invitations/{}/accept",
-    "/api/invitations/{}",
-    "/api//invitations/{}/x",
-    "/api/%69nvitations/{}/x",
-    "/%49nvitations/{}",
-    "/API/Invitations/{}",
-    "/api/invitations/{}?x=1",
-)
 MARK_QUERY = "marker_query_12345"
 MARK_COOKIE = "marker_cookie_67890"
-MARK_INVITE = "marker_invite_abcde"
 MARK_BODY = "marker_body_token_fghij"
 
 
@@ -169,18 +157,11 @@ def check(image: str) -> None:
 
             status, body = get(f"{base}/api/health", forwarded_proto="http")
             expect("proto=https" in body, "a client X-Forwarded-Proto is not passed on")
-            for path in INVITATION_PATHS:
-                get(f"{base}{path.format(MARK_INVITE)}")
-            status, body = get(f"{base}/api/invitations/{MARK_INVITE}")
-            expect(
-                status == 200 and f"path=/invitations/{MARK_INVITE}" in body,
-                "a path with a token is forwarded",
-            )
-
             for endpoint in ("check", "accept"):
                 payload = json.dumps({"token": MARK_BODY, "password": MARK_BODY}).encode()
-                url = f"{base}/api/invitations/{endpoint}"
-                status, body = get(url, method="POST", data=payload)
+                url = f"{base}/api/invitations/{endpoint}?{query}"
+                cookie = f"session={MARK_COOKIE}"
+                status, body = get(url, method="POST", data=payload, cookie=cookie)
                 expect(
                     status == 200 and f"path=/invitations/{endpoint}|" in body,
                     f"POST /api/invitations/{endpoint} is forwarded",
@@ -194,10 +175,12 @@ def check(image: str) -> None:
             logs = docker("logs", web)
             log = logs.stdout + logs.stderr
             expect("/api/health" in log, "the access log has the path")
+            for endpoint in ("check", "accept"):
+                line = f"POST /api/invitations/{endpoint}"
+                expect(line in log, f"the access log has {line}")
             for secret, what in (
                 (MARK_QUERY, "query string"),
                 (MARK_COOKIE, "cookie"),
-                (MARK_INVITE, "invitation token"),
                 (MARK_BODY, "invitation token sent in a body"),
             ):
                 expect(secret not in log, f"the logs hold no {what}")

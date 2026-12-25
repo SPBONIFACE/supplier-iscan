@@ -15,7 +15,7 @@ from app.auth.passwords import verify_password
 from app.auth.sessions import SESSION_COOKIE_NAME, SESSION_LIFETIME, hash_token
 from app.config import Settings
 from app.db import utc_now
-from app.errors import NOT_FOUND
+from app.errors import NOT_FOUND, SERVICE_UNAVAILABLE
 from app.invitations.service import (
     ALREADY_USED,
     EMAIL_HAS_ACCOUNT,
@@ -25,7 +25,7 @@ from app.models import Invitation, UsageEvent, User
 from tests.admin_support import sign_in
 from tests.auth_support import send_with_session
 from tests.factories import TestInvitation, create_invitation, create_organisation, create_user
-from tests.support import make_client
+from tests.support import UNREACHABLE_DATABASE_URL, make_client
 
 # Test values only: the delay and the minimum length are configuration.
 VALIDITY = timedelta(hours=5)
@@ -368,6 +368,24 @@ def test_checking_changes_no_state_and_answers_are_not_cached(
 
     assert [a.status_code for a in answers] == [200, 200, 404, 422, 404, 422, 200, 404]
     assert all(a.headers["cache-control"] == "no-store" for a in answers)
+
+
+@pytest.mark.parametrize("database_url", [None, UNREACHABLE_DATABASE_URL])
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/invitations/check", {"token": "unknown"}),
+        ("/invitations/accept", {"token": "unknown", "password": GOOD_PASSWORD}),
+    ],
+)
+def test_a_database_outage_is_not_cached_either(
+    path: str, body: dict[str, str], database_url: str | None
+) -> None:
+    response = make_client(database_url=database_url).post(path, json=body)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": SERVICE_UNAVAILABLE}
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_accepting_needs_no_session(app_client: TestClient, engine: Engine) -> None:
