@@ -8,6 +8,8 @@ claimed again after the lease timeout (`RUN_LEASE_SECONDS`).
 once the queue has stayed empty for one poll interval (`WORKER_POLL_SECONDS`): the hosted worker is
 a Cloud Run job that the API starts when it queues work. Without the flag the worker runs until it
 is stopped (local Docker Compose).
+
+In drain mode with telemetry export on, it waits `SIDECAR_FLUSH_SECONDS` before exiting (#53).
 """
 
 import argparse
@@ -41,13 +43,19 @@ from app.runs.executor import (
 from app.runs.stages import DEFAULT_STAGES, LeaseLost, Stage
 from app.suppression.job import SUPPRESSION_JOB
 from app.suppression.job import process_job as process_suppression_job
-from app.telemetry import TRACEPARENT, context_from_traceparent, span
+from app.telemetry import TRACEPARENT, context_from_traceparent, core, span
+from app.telemetry.logs import configure_logging
 from app.telemetry.setup import configure
 
 logger = logging.getLogger(__name__)
 
 # A job claimed more often than this keeps killing its worker: its run is ended, not retried.
 MAX_ATTEMPTS = 3
+
+# Time left, in drain mode, between the last export and the exit (#53). The collector sidecar
+# batches for 5 s (deploy/collector/config.yaml), then needs time to send; Cloud Run kills it a
+# few seconds after the worker exits, and what it still holds is lost.
+SIDECAR_FLUSH_SECONDS = 10
 
 # Runs one drafting job (fit or recommendations, #26): database, providers, run id, part, beat.
 Drafter = Callable[[Database, Providers | None, uuid.UUID, str, Callable[[], None]], None]
@@ -220,12 +228,20 @@ def main(argv: Sequence[str] = ()) -> None:
     )
     arguments = parser.parse_args(argv)
     settings = load_settings()
-    telemetry = configure("worker", settings)
+    configure_logging("worker")
     if not settings.database_url:
         raise SystemExit("DATABASE_URL is not set")
     if not settings.crawler_contact_url:
         raise SystemExit(f"{CRAWLER_CONTACT_URL} is not set: collection cannot start without it")
+    before_import = core.current()
     from app.main import load_providers  # imported here: it builds the API's providers
+
+    # Importing `app.main` installs the API's telemetry (once: the module is then cached). The
+    # worker's own replaces it, so that it counts in, labels and shuts down the same instance.
+    imported = core.current()
+    telemetry = configure("worker", settings)
+    if imported is not before_import:
+        imported.shutdown()
 
     database = Database(
         settings.database_url, statement_timeout_seconds=settings.database_statement_timeout_seconds
@@ -244,6 +260,10 @@ def main(argv: Sequence[str] = ()) -> None:
     )
     database.dispose()
     telemetry.shutdown()  # sends what is left; bounded by the export timeout
+    # Not after SIGTERM or SIGINT (Cloud Run then gives 10 s in all); a signal ends the wait.
+    if arguments.until_empty and settings.telemetry_endpoint and not stopping.is_set():
+        logger.info("Worker %s: leaving the telemetry sidecar time to send", worker_id)
+        stopping.wait(SIDECAR_FLUSH_SECONDS)
     logger.info("Worker %s stopped", worker_id)
 
 
