@@ -72,7 +72,7 @@ from app.llm_schemas import (
     AssessmentAnswer,
     AssessmentStatement,
 )
-from app.models import AssessmentItem, Fact, IdentitySession, ProfileRun, SupplierIdentity
+from app.models import AssessmentItem, Fact, ProfileRun, SupplierIdentity
 from app.profile_definition import ProfileDefinition
 from app.prompts import PromptSet, log_render
 from app.providers import (
@@ -403,12 +403,6 @@ def load_run(database: Database, run_id: uuid.UUID, people: set[str]) -> RunData
         if run is None or run.deleted_at is not None:
             return None  # a deleted profile (#43): a queued drafting job does nothing
         identity = db.scalar(select(SupplierIdentity).where(SupplierIdentity.id == run.identity_id))
-        language = db.scalar(
-            select(IdentitySession.profile_language)
-            .where(IdentitySession.identity_id == run.identity_id)
-            .order_by(IdentitySession.created_at.desc())
-            .limit(1)
-        )
         rows = sorted(
             db.scalars(select(Fact).where(Fact.run_id == run_id)),
             # By section and field, then the entries of a `list` field by number (#230).
@@ -432,7 +426,7 @@ def load_run(database: Database, run_id: uuid.UUID, people: set[str]) -> RunData
         return RunData(
             drafted=run.assessment_drafted_at is not None,
             natural_person=bool(identity and identity.natural_person),
-            language=language or "en",
+            language=run.profile_language,
             facts=facts,
             redaction=identity_redaction(db, run_id),
             organisation_id=run.organisation_id,

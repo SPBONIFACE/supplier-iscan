@@ -1,7 +1,8 @@
 // Loads what the supplier card shows: the run (header, flags), its facts and the profile definition
-// (sections and labels in the UI language). Nothing is polled: a run that is not over has no card.
+// (sections and labels in the profile language of the run). Nothing is polled: a run that is not over
+// has no card.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Fact, type Language, type ProfileDefinition, type Run } from "./api";
+import { api, type Fact, type ProfileDefinition, type Run } from "./api";
 
 export type CardData = { run: Run; facts: Fact[]; definition: ProfileDefinition };
 export type CardLoad = "loading" | "ready" | "not_found" | "error";
@@ -10,7 +11,7 @@ export type CardLoad = "loading" | "ready" | "not_found" | "error";
 export const hasProfile = (run: Run): boolean =>
   run.status === "completed" || run.status === "partial";
 
-export function useRunCard(id: string, language: Language) {
+export function useRunCard(id: string) {
   const [load, setLoad] = useState<CardLoad>("loading");
   const [data, setData] = useState<CardData | null>(null);
   const [run, setRun] = useState<Run | null>(null);
@@ -35,7 +36,7 @@ export function useRunCard(id: string, language: Language) {
     }
     const [facts, definition] = await Promise.all([
       api.listRunFacts(id),
-      api.getProfileDefinition(language),
+      api.getProfileDefinition(runResult.data.profile_language),
     ]);
     if (mine !== sequence.current) return;
     if (!facts.ok || !definition.ok) {
@@ -45,7 +46,7 @@ export function useRunCard(id: string, language: Language) {
     }
     setData({ run: runResult.data, facts: facts.data.items, definition: definition.data });
     setLoad("ready");
-  }, [id, language]);
+  }, [id]);
 
   /** Puts a fact as the server returned it (after a review, or the current state on a conflict) in the
    * card, with the count of proposed facts that follows from it. */

@@ -59,6 +59,7 @@ export function demoRunAsRun(run: DemoRun): Run {
     supplier_country: run.supplier_country,
     supplier_sector: run.supplier_sector,
     natural_person: run.natural_person,
+    profile_language: "en", // not read: a demo card follows the UI language
     status: run.status,
     stage: "assessment",
     stop_requested: false,

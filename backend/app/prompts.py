@@ -59,7 +59,9 @@ SPECS: dict[str, _Spec] = {
     ),
     "retrieval": _spec("RetrievalResult", "supplier", "supplier"),
     "extraction": _spec(
-        "FieldExtraction", "supplier fields source_id source_text", "fields source_text"
+        "FieldExtraction",
+        "language supplier fields source_id source_text",
+        "fields source_text",
     ),
     "assessment": _spec("AssessmentStatement", _JUDGEMENT, "language facts"),
     "fit": _spec("AssessmentStatement", _JUDGEMENT, "language facts buyer_criteria"),

@@ -235,8 +235,7 @@ describe("the card", () => {
   });
 
   it("names the count and the position in French with the definition's label", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+    mocks.getRun.mockResolvedValue(ok(makeRun({ proposed_facts: 6, profile_language: "fr" })));
     renderApp(CARD_PATH);
     await screen.findByRole("article", { name: "Corvane Précision SAS" });
 

@@ -139,8 +139,7 @@ describe("the card, fact row", () => {
   });
 
   it("says Groupe in French", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+    mocks.getRun.mockResolvedValue(ok(makeRun({ proposed_facts: 5, profile_language: "fr" })));
     renderApp(CARD_PATH);
     await screen.findByRole("article", { name: "Corvane Précision SAS" });
     await screen.findByRole("list", { name: "Empreinte de production" });
@@ -172,8 +171,7 @@ describe("the card, header details row", () => {
   });
 
   it("says Groupe in French", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+    mocks.getRun.mockResolvedValue(ok(makeRun({ proposed_facts: 5, profile_language: "fr" })));
     renderApp(CARD_PATH);
     const panel = await screen.findByRole("article", { name: "Corvane Précision SAS" });
     await screen.findByRole("list", { name: "Empreinte de production" });

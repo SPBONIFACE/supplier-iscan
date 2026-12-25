@@ -1080,8 +1080,7 @@ describe("states and access", () => {
   });
 
   it("renders the section in French with French dates and typography", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+    mocks.getRun.mockResolvedValue(ok(makeRun({ profile_language: "fr" })));
     mocks.getRunBuyerInputs.mockResolvedValue(ok(makeInputs({ buyer_context: makeContext() })));
     const panel = await openCard();
     await within(panel).findByRole("heading", { name: /Évaluation/, level: 2 });

@@ -183,3 +183,22 @@ def test_chunks_cut_cjk_text_where_the_size_ends() -> None:
 def test_a_short_text_is_one_chunk() -> None:
     assert list(chunks("short", 100)) == ["short"]
     assert list(chunks("", 100)) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "quote", "supported"),
+    [
+        ("Bouchons pour l'alimentaire", "Food closures", True),  # a label: no stop-word at all
+        ("Bouchons pour l'alimentaire", "closures for the food industry", True),  # a translation
+        ("1,20 Md EUR (année non indiquée)", "1.20 Bln. EUR Sales", True),
+        ("Plus de 4 500 salariés dans le monde", ">4.500 Employees worldwide", True),
+        ("Plus de 5 400 salariés dans le monde", ">4.500 Employees worldwide", False),
+        ("Réacteurs nucléaires", "fabrique des vannes dans la région de Lyon", False),
+        ("Vannes", "fabrique des vannes dans la région de Lyon", True),
+        ("Siège à Tokyo", "東京に本社があります", True),
+    ],
+)
+def test_a_french_value_is_checked_against_its_quote(
+    value: str, quote: str, supported: bool
+) -> None:
+    assert value_supported(value, quote, "fr") is supported

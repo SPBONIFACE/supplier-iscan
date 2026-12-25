@@ -29,6 +29,7 @@ from app.list_fields import base_field, grouped
 from app.models import (
     AssessmentItem,
     Fact,
+    IdentitySession,
     ProfileRun,
     RunFailure,
     Source,
@@ -109,6 +110,7 @@ class RunOut(BaseModel):
     supplier_country: str | None
     supplier_sector: str | None
     natural_person: bool
+    profile_language: Literal["en", "fr"]
     status: str
     stage: str
     stop_requested: bool
@@ -350,6 +352,7 @@ def _run_out(
             "supplier_country": None if hide_names or identity is None else identity.country,
             "supplier_sector": None if hide_names or identity is None else identity.sector,
             "natural_person": bool(identity and identity.natural_person and not hide_names),
+            "profile_language": run.profile_language,
             "status": run.status,
             "stage": run.stage,
             "stop_requested": run.stop_requested,
@@ -540,10 +543,18 @@ def start_run(
         raise not_found()
     # Limits are checked, and the slot taken, under the organisation's row lock (#29).
     reserve_run_slot(db, scope.organisation_id, request.app.state.settings)
+    language = db.scalar(
+        scope.select(IdentitySession)
+        .with_only_columns(IdentitySession.profile_language)
+        .where(IdentitySession.identity_id == identity.id)
+        .order_by(IdentitySession.created_at.desc())
+        .limit(1)
+    )
     run = scope.new(
         ProfileRun,
         identity_id=identity.id,
         created_by=scope.principal.user_id,
+        profile_language=language or "en",
         # The definition this run uses, so that its facts stay interpretable after a change.
         profile_definition_hash=request.app.state.profile_definition.content_hash,
         prompt_set_hash=request.app.state.prompt_set.content_hash,

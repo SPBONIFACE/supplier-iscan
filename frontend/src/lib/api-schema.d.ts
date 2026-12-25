@@ -662,7 +662,7 @@ export interface paths {
         };
         /**
          * Download the supplier card as a PDF
-         * @description The supplier card of a run as a PDF generated on the server, in the requested language (labels; quotes stay in their source language): every fact field with its status, quote excerpt, source type, source URL and date, or "No public evidence found"; the assessment with its procurement recommendations, the buyer context and the buyer inputs, deleted statements excluded; for a natural-person identity "Not assessed: natural-person business" in place of the assessment. Each AI-generated section is labelled "AI draft" or "reviewed by …" with its provenance (model, version, generation time, review status); the same provenance is written to the file metadata. The first page carries the disclaimer (a content file; a marked placeholder until the owner supplies the text), the generation date and, when set, the source-content deletion date, the "partial" flag with its uncovered sections and the "identity to verify" flag. The file is generated on request and not stored; no model is called. A missing `lang` is `en`; any other value answers 422. An unknown id and another organisation's run answer the one 404; a hosted administrator answers 403 `MembersOnly` and nothing of the card is rendered; a run that has not finished answers 409.
+         * @description The supplier card of a run as a PDF generated on the server, in the profile language of the run (`Run.profile_language`; quotes stay in their source language): every fact field with its status, quote excerpt, source type, source URL and date, or "No public evidence found"; the assessment with its procurement recommendations, the buyer context and the buyer inputs, deleted statements excluded; for a natural-person identity "Not assessed: natural-person business" in place of the assessment. Each AI-generated section is labelled "AI draft" or "reviewed by …" with its provenance (model, version, generation time, review status); the same provenance is written to the file metadata. The first page carries the disclaimer (a content file; a marked placeholder until the owner supplies the text), the generation date and, when set, the source-content deletion date, the "partial" flag with its uncovered sections and the "identity to verify" flag. The file is generated on request and not stored; no model is called. An unknown id and another organisation's run answer the one 404; a hosted administrator answers 403 `MembersOnly` and nothing of the card is rendered; a run that has not finished answers 409.
          */
         get: operations["getRunPdf"];
         put?: never;
@@ -1629,6 +1629,8 @@ export interface components {
             supplier_sector: string | null;
             /** @description True when the confirmed supplier is a natural person (a sole trader). The assessment is not prepared for them (owner decision D-073); the card says so neutrally, because of the legal form. False for an administrator of a hosted instance. */
             natural_person: boolean;
+            /** @description The language of the supplier card and of its PDF, chosen when the profile was started: labels, fact values and drafted text. Quotes stay in their source language. */
+            profile_language: components["schemas"]["Language"];
             status: components["schemas"]["RunStatus"];
             stage: components["schemas"]["RunStage"];
             stop_requested: boolean;
@@ -3550,10 +3552,7 @@ export interface operations {
     };
     getRunPdf: {
         parameters: {
-            query?: {
-                /** @description Language of the labels. English when absent. */
-                lang?: "en" | "fr";
-            };
+            query?: never;
             header?: never;
             path: {
                 /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */

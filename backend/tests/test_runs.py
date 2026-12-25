@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,7 @@ from app import queue
 from app.config import ConfigurationError, Settings
 from app.db import Database, utc_now
 from app.errors import NOT_FOUND
-from app.models import Job, ProfileRun, UsageEvent
+from app.models import IdentitySession, Job, ProfileRun, UsageEvent
 from app.providers.errors import ProviderCallError
 from app.redaction import RedactionUnavailable
 from app.runs.executor import INTERRUPTED, RUN_JOB
@@ -96,6 +96,35 @@ def test_start_queues_the_run_without_executing_a_stage(client: TestClient, engi
     assert [(event.user_id, event.organisation_id) for event in events] == [
         (user.id, user.organisation_id)
     ]
+
+
+@pytest.mark.parametrize("language", ["en", "fr", None])
+def test_the_run_keeps_the_language_chosen_in_the_chat(
+    client: TestClient, engine: Engine, language: str | None
+) -> None:
+    """One language per card (F3): copied to the run, because the chat is deleted sooner."""
+    user, token = member_session(engine)
+    identity_id = create_identity(engine, user.organisation_id)
+    if language:
+        with Session(engine) as db:
+            db.add(
+                IdentitySession(
+                    organisation_id=user.organisation_id,
+                    name="Acme",
+                    profile_language=language,
+                    ui_language="en",
+                    identity_id=identity_id,
+                )
+            )
+            db.commit()
+
+    started = call(client, "POST", "/runs", token, json={"identity_id": str(identity_id)}).json()
+    with Session(engine) as db:
+        db.execute(delete(IdentitySession))
+        db.commit()
+    read = call(client, "GET", f"/runs/{started['id']}", token).json()
+
+    assert started["profile_language"] == read["profile_language"] == (language or "en")
 
 
 def test_start_refuses_unconfirmed_unknown_and_foreign_identities(

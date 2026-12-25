@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslation } from "react-i18next";
+import { I18nextProvider, useTranslation } from "react-i18next";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
 import { type DeleteOutcome, DeleteProfileDialog } from "../components/DeleteProfile";
 import { DownloadPdf } from "../components/DownloadPdf";
@@ -33,6 +33,7 @@ import type { ReviewBody, ReviewControls, ReviewOutcome } from "../components/Fa
 import { FlagBanner } from "../components/FlagBanner";
 import { NotePanel, NoteRef, NotesProvider } from "../components/notes";
 import { LoadingIndicator, MessageBanner } from "../components/ui";
+import { fixedLanguage } from "../i18n";
 import { type AssessmentStatement, api, type Fact, type ProfileField, type Run } from "../lib/api";
 import { fieldRows, groupFacts, hasEvidence } from "../lib/factGroups";
 import { countryName, formatDate } from "../lib/format";
@@ -87,12 +88,29 @@ const STATEMENT_ORDER: AssessmentStatement["kind"][] = [
   "fit",
 ];
 
+/** The whole card is in the profile language of its run, whatever the language of the page around it
+ * (spec F3). Until the run is known, the page's language is used. */
 export function SupplierCardPage() {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const { profileId = "" } = useParams();
+  const card = useRunCard(profileId);
+  return (
+    <I18nextProvider i18n={card.run ? fixedLanguage(card.run.profile_language) : i18n}>
+      <CardArticle profileId={profileId} card={card} />
+    </I18nextProvider>
+  );
+}
+
+function CardArticle({
+  profileId,
+  card,
+}: {
+  profileId: string;
+  card: ReturnType<typeof useRunCard>;
+}) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
-  const language = i18n.language === "fr" ? "fr" : "en";
-  const { load, run, data, retry, applyFact, refreshRun } = useRunCard(profileId, language);
+  const { load, run, data, retry, applyFact, refreshRun } = card;
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(false);
   // The element that opened the card, to give the focus back to it when the card closes.
@@ -162,6 +180,7 @@ export function SupplierCardPage() {
     <article
       className="tearsheet"
       id="card"
+      lang={run?.profile_language}
       aria-label={load === "ready" && run ? undefined : t("card.kicker")}
       aria-labelledby={load === "ready" && run ? "card-name" : undefined}
       onKeyDown={(event) => {

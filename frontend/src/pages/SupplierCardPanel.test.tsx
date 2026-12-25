@@ -34,6 +34,7 @@ const run = (changes: Partial<Run> = {}): Run =>
     supplier_website: "https://corvane-precision.example/",
     supplier_country: "FR",
     supplier_sector: "Precision machining for aerospace",
+    profile_language: "en",
     natural_person: false,
     status: "completed",
     stage: "assessment",
@@ -573,9 +574,8 @@ describe("supplier card, delete (#43)", () => {
 });
 
 describe("supplier card, French", () => {
-  it("follows the UI language for labels and leaves the quote unchanged", async () => {
-    const { initI18n } = await import("../i18n");
-    await initI18n("fr");
+  it("is in French when the profile is, in an English interface, and leaves the quote unchanged", async () => {
+    mocks.getRun.mockResolvedValue(ok(run({ profile_language: "fr" })));
     const user = userEvent.setup();
     renderApp(PATH);
     const panel = await screen.findByRole("article", { name: "Corvane Précision SAS" });

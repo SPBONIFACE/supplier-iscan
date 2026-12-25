@@ -22,6 +22,7 @@ export const makeRun = (changes: Partial<Run> = {}): Run =>
     supplier_website: "https://corvane-precision.example/",
     supplier_country: "FR",
     supplier_sector: "Precision machining for aerospace",
+    profile_language: "en",
     natural_person: false,
     status: "completed",
     stage: "assessment",
