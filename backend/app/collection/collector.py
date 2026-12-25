@@ -226,16 +226,17 @@ class Collector:
             return False
         return any(host == d or host.endswith("." + d) for d in self._closed)
 
-    def _never_contacted(self, url: str) -> bool:
+    def _never_contacted(self, url: str, *, log: bool = True) -> bool:
         """The address is on a domain whose terms forbid automated collection (#186). It is not
-        requested, takes no slot and counts against no ceiling; one failure-log row per domain."""
+        requested, takes no slot and counts against no ceiling; one failure-log row per domain,
+        none (`log=False`) for a mere suggestion of the retrieval provider: nothing was tried."""
         try:
             host = _host(url)
         except ValueError:
             return False
         if not host_matches(host, self._settings.never_contact_hosts):
             return False
-        if host not in self._never_logged:
+        if log and host not in self._never_logged:
             self._never_logged.add(host)
             self._fail(url, "not_contacted")
         return True
@@ -519,7 +520,7 @@ class Collector:
                 if urlsplit(url).scheme not in ("http", "https"):
                     self._skip(url, "refused")
                     continue
-                if self._never_contacted(url) or self._is_closed(url):
+                if self._never_contacted(url, log=False) or self._is_closed(url):
                     self._skip(url)
                     continue
                 usable.append(url)
