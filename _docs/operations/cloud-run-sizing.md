@@ -70,9 +70,12 @@ decision (16 Nov 2026): no always-on worker.
   only.
 - Several executions at once are safe: a queued job is never claimed twice, and an execution with nothing to
   claim exits after one interval.
+- **Wait before exit** (#53): with telemetry export on, a drained execution waits 10 s after its last export
+  before exiting, because the sidecar batches for 5 s and is stopped about 3 s after the worker exits, so the last
+  metrics were lost. These 10 s are billed, once per execution; a stop by SIGTERM does not wait.
 - **What it costs in compute**: the worker (4 vCPU, 4 GiB) plus the sidecar (1 vCPU, 512 MiB) are billed only
   while an execution runs: the job's start (image pull of 1.77 GB, then the model load), the run itself, and one
-  poll interval at the end. Nothing is billed while no run is waiting. The task timeout (3600 s) caps any single
+  poll interval plus the wait before exit at the end. Nothing is billed while no run is waiting. The task timeout (3600 s) caps any single
   execution; `RUN_BUDGET_EUR` still caps the AI cost of each run.
 - **Wait after idle**: the first run after a pause waits for the job to start (about a minute or more: image pull
   and model load) before it moves from "waiting to start".
