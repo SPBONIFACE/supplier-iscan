@@ -37,9 +37,13 @@ def encode_cursor(position: Position) -> str:
 
 def decode_cursor(cursor: str) -> Position:
     try:
-        at_text, id_text = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+        parts = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+        # A list of two strings only: an object of two keys would unpack as well.
+        if not isinstance(parts, list) or [type(part) for part in parts] != [str, str]:
+            raise InvalidCursor
+        at_text, id_text = parts
         at, row_id = datetime.fromisoformat(at_text), uuid.UUID(id_text)
-    except (binascii.Error, ValueError, TypeError, AttributeError, RecursionError):
+    except (binascii.Error, ValueError, RecursionError):
         raise InvalidCursor from None
     if at.tzinfo is None:
         raise InvalidCursor

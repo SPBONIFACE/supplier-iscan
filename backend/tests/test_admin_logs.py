@@ -1,5 +1,7 @@
 """The usage log and the errors list (#48, part 2)."""
 
+import base64
+import json
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -29,6 +31,18 @@ SEARCH = "/admin/usage-events/search"
 ERRORS = "/admin/errors"
 STAGES = ("identity", "collection", "extraction", "assessment")
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
+
+
+# Base64 of JSON that is not a list of two strings: the object unpacks to its two keys.
+NOT_CURSORS = [
+    base64.urlsafe_b64encode(json.dumps(value).encode()).decode()
+    for value in (
+        {"2026-11-12T00:00:00+00:00": 1, "66666666-6666-4666-8666-666666666666": 2},
+        "ab",
+        ["2026-11-12T00:00:00+00:00"],
+        ["2026-11-12T00:00:00+00:00", 5],
+    )
+]
 
 
 @pytest.fixture
@@ -173,6 +187,7 @@ def test_the_filters(admin: TestClient, engine: Engine) -> None:
         ({"cursor": "not-a-cursor"}, "cursor"),
         ({"cursor": "WyIyMDI2LTExLTEyIiwgIm5vIl0="}, "cursor"),
         ({"cursor": "A" * 201}, "cursor"),
+        *[({"cursor": cursor}, "cursor") for cursor in NOT_CURSORS],
         ({"email": "a\x00b"}, "email"),
         ({"email": "a" * 321}, "email"),
         ({"cursor": "a\x00"}, "cursor"),
@@ -189,7 +204,12 @@ def test_a_refused_filter(admin: TestClient, body: dict[str, Any], field: str) -
 
 @pytest.mark.parametrize(
     "query",
-    [{"organisation_id": "nope"}, {"organisation_id": "a\x00"}, {"cursor": "nope"}],
+    [
+        {"organisation_id": "nope"},
+        {"organisation_id": "a\x00"},
+        {"cursor": "nope"},
+        {"cursor": NOT_CURSORS[0]},
+    ],
 )
 def test_a_refused_errors_filter(admin: TestClient, query: dict[str, str]) -> None:
     response = admin.get(ERRORS, params=query)
