@@ -1,14 +1,22 @@
 // The usage log (#48; mock-ups 54-usage-log, 54-usage-log-empty): runs, logins and failed logins,
 // with no supplier content. Organisation, kind, dates and page are in the URL; the email typed in
 // the filter is kept in memory only, and sent in the body of the search.
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  startTransition,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { Button, LoadingIndicator } from "../../components/ui";
+import { Button } from "../../components/ui";
 import { api, type UsageEvent, type UsageEventSearch } from "../../lib/api";
 import { formatDateTime, formatEuro, formatNumber } from "../../lib/format";
 import { useTitle } from "../../lib/useTitle";
-import { LoadFailure, Pages, useListing, useLoad } from "./shared";
+import { ListStatus, LoadFailure, Skeleton, useListing, useLoad } from "./shared";
 
 const KINDS = ["run", "login", "login_failed"] as const;
 const COLUMNS = ["time", "organisation", "user", "kind", "detail"] as const;
@@ -28,7 +36,19 @@ export function UsageLogPage() {
   const kind = params.get("kind") ?? "";
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
-  const cursor = params.get("cursor") ?? "";
+  // With an email filter the page is kept in memory only, with the filters it belongs to: a reload
+  // loses the email, and must then not keep a page of the filtered list.
+  const filters = JSON.stringify([organisation, kind, from, to, email]);
+  const [page, setPage] = useState<{ filters: string; cursor: string } | null>(null);
+  const urlCursor = params.get("cursor");
+  const cursor = email ? (page?.filters === filters ? page.cursor : "") : (urlCursor ?? "");
+  // Back or forward to an entry with a page in its URL, while an email is applied.
+  useEffect(() => {
+    if (!email || urlCursor === null) return;
+    const next = new URLSearchParams(params);
+    next.delete("cursor");
+    setParams(next, { replace: true });
+  }, [email, urlCursor, params, setParams]);
   useTitle(t("adminConsole.usageLog.title"));
 
   const read = useCallback(() => {
@@ -42,29 +62,58 @@ export function UsageLogPage() {
     if (cursor) body.cursor = cursor;
     return api.searchUsageEvents(body);
   }, [organisation, email, kind, from, to, cursor]);
-  const { listing, reload } = useListing(read);
+  const { listing, reload, started } = useListing(read);
   const results = useRef<HTMLDivElement>(null);
 
+  // The email, the page and the URL change in one render (the router navigates in a transition):
+  // one request, never the new filters with the old page.
   const apply = (filters: Filters, typed: string) => {
     const next = new URLSearchParams();
     for (const [name, value] of Object.entries(filters)) if (value) next.set(name, value);
-    const unchanged = next.toString() === params.toString() && typed === email;
-    setEmail(typed);
-    if (unchanged) void reload();
-    else setParams(next);
+    const current = new URLSearchParams(params);
+    current.delete("cursor");
+    const sameFilters = next.toString() === current.toString();
+    const sameEmail = typed === email;
+    if (sameFilters && sameEmail && !cursor) {
+      void reload();
+      return;
+    }
+    startTransition(() => {
+      setEmail(typed);
+      setPage(null);
+      // A new history entry for a change the URL shows; an email alone adds none.
+      if (!sameFilters) setParams(next);
+      else if (urlCursor !== null) setParams(next, { replace: !sameEmail });
+    });
   };
   const clear = () => {
-    setEmail("");
-    setCleared((count) => count + 1);
-    setParams(new URLSearchParams());
+    startTransition(() => {
+      setEmail("");
+      setPage(null);
+      setCleared((count) => count + 1);
+      if (params.toString()) setParams(new URLSearchParams());
+    });
   };
   const nextPage = (after: string) => {
-    const next = new URLSearchParams(params);
-    next.set("cursor", after);
-    setParams(next);
+    if (email) setPage({ filters, cursor: after });
+    else {
+      const next = new URLSearchParams(params);
+      next.set("cursor", after);
+      setParams(next);
+    }
     results.current?.focus();
   };
   const refused = listing.kind === "invalid" ? listing.fields : [];
+  const status = (): string => {
+    if (listing.kind === "loading") return t("common.loading");
+    if (listing.kind !== "ready") return "";
+    if (listing.data.total === 0) return t("adminConsole.usageLog.empty");
+    return t("adminConsole.usageLog.shown", {
+      shown: formatNumber(listing.data.events.length, i18n.language),
+      total: formatNumber(listing.data.total, i18n.language),
+      count: listing.data.total,
+    });
+  };
 
   return (
     <>
@@ -84,7 +133,7 @@ export function UsageLogPage() {
         onClear={clear}
       />
       <div ref={results} tabIndex={-1}>
-        {listing.kind === "loading" ? <LoadingIndicator /> : null}
+        {listing.kind === "loading" ? <Skeleton /> : null}
         {listing.kind === "error" ? (
           <LoadFailure message={t("adminConsole.loadError")} retry={() => void reload()} />
         ) : null}
@@ -99,32 +148,24 @@ export function UsageLogPage() {
             </p>
           </div>
         ) : null}
-        {listing.kind === "ready" ? (
-          listing.data.total === 0 ? (
-            <p role="status">
-              {t("adminConsole.usageLog.empty")}{" "}
-              <Button variant="text" onClick={clear}>
-                {t("adminConsole.usageLog.clear")}
-              </Button>
-            </p>
-          ) : (
-            <>
-              <EventTable events={listing.data.events} />
-              <Pages
-                summary={t("adminConsole.usageLog.shown", {
-                  shown: formatNumber(listing.data.events.length, i18n.language),
-                  total: formatNumber(listing.data.total, i18n.language),
-                  count: listing.data.total,
-                })}
-                onNext={
-                  listing.data.next_cursor
-                    ? () => nextPage(listing.data.next_cursor as string)
-                    : null
-                }
-              />
-            </>
-          )
+        {listing.kind === "ready" && listing.data.total > 0 ? (
+          <EventTable events={listing.data.events} />
         ) : null}
+        <ListStatus text={started ? status() : ""}>
+          {listing.kind === "ready" && listing.data.total === 0 ? (
+            <Button variant="text" onClick={clear}>
+              {t("adminConsole.usageLog.clear")}
+            </Button>
+          ) : null}
+          {listing.kind === "ready" && listing.data.next_cursor ? (
+            <Button
+              variant="secondary"
+              onClick={() => nextPage(listing.data.next_cursor as string)}
+            >
+              {t("adminConsole.nextPage")}
+            </Button>
+          ) : null}
+        </ListStatus>
       </div>
     </>
   );
@@ -288,7 +329,7 @@ function EventTable({ events }: { events: UsageEvent[] }) {
       .join(" · ");
   };
   return (
-    <div className="tw">
+    <div className="console-tw">
       <table className="tbl console-tbl">
         <caption className="vh">{t("adminConsole.usageLog.title")}</caption>
         <thead>

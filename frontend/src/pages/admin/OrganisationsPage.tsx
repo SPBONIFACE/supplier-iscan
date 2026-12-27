@@ -156,7 +156,7 @@ function OrganisationTable({
   return (
     <section className="sect" aria-labelledby="all-h">
       <h2 id="all-h">{t("adminConsole.overview.all")}</h2>
-      <div className="tw">
+      <div className="console-tw">
         <table className="tbl console-tbl">
           <caption className="vh">{t("adminConsole.overview.title")}</caption>
           <thead>

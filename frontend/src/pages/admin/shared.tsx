@@ -101,7 +101,8 @@ export function useListing<T>(read: () => Promise<ApiResult<T>>) {
     void reload();
   }, [reload]);
   const listing: Listing<T> = state.of === read ? state.listing : { kind: "loading" };
-  return { listing, reload };
+  // False until the first read starts: the status region is then mounted empty, and filled after.
+  return { listing, reload, started: state.of !== null };
 }
 
 /** A read that failed: a plain message and retry, never an empty list. */
@@ -119,19 +120,27 @@ export function LoadFailure({ message, retry }: { message: string; retry: () => 
   );
 }
 
-/** "50 of 1,412 events", with "Next page" only when there is one. Announced when it changes. */
-export function Pages({ summary, onNext }: { summary: string; onNext: (() => void) | null }) {
-  const { t } = useTranslation();
+/**
+ * What the list says about itself: loading, empty, or "50 of 1,412 events". The status region stays
+ * mounted and only its text changes, so that each change is announced.
+ */
+export function ListStatus({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <div className="pages">
       <p className="meta" role="status">
-        {summary}
+        {text}
       </p>
-      {onNext ? (
-        <Button variant="secondary" onClick={onNext}>
-          {t("adminConsole.nextPage")}
-        </Button>
-      ) : null}
+      {children}
+    </div>
+  );
+}
+
+/** The bars shown while loading; the words are in `ListStatus`. */
+export function Skeleton() {
+  return (
+    <div className="loading" aria-hidden="true">
+      <div className="skeleton" />
+      <div className="skeleton short" />
     </div>
   );
 }

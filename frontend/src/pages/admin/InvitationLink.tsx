@@ -60,7 +60,7 @@ export function InvitationLink({
           })}
         </p>
       </div>
-      <div className="linkbox">
+      <div className="console-linkbox">
         <div className="fld">
           <label htmlFor={id}>{t("adminConsole.link.label")}</label>
           <input

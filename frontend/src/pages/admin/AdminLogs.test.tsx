@@ -308,6 +308,173 @@ describe("usage log", () => {
   });
 });
 
+const emailAndCursor = () =>
+  mocks.searchUsageEvents.mockResolvedValue(page(events, { total: 60, next_cursor: "c2" }));
+const requests = () => mocks.searchUsageEvents.mock.calls.map(([body]) => body);
+const inBrowser = async (path: string) => {
+  window.history.replaceState(null, "", path);
+  const view = render(
+    <BrowserRouter>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </BrowserRouter>,
+  );
+  await table();
+  return view;
+};
+const url = () => `${window.location.pathname}${window.location.search}`;
+/** Waits for exactly these requests since the last reset, then for the list. */
+const sent = async (...expected: object[]) => {
+  await waitFor(() => expect(requests()).toEqual(expected));
+  await table();
+  expect(requests()).toEqual(expected);
+  mocks.searchUsageEvents.mockClear();
+};
+const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+const applyEmail = async (email: string) => {
+  const field = screen.getByLabelText("User");
+  await userEvent.clear(field);
+  await userEvent.type(field, `${email}{Enter}`);
+};
+
+describe("usage log pages and history", () => {
+  it("keeps the page of an email filter out of the URL: a reload gives page 1", async () => {
+    emailAndCursor();
+    const view = await inBrowser("/admin/usage-log");
+    mocks.searchUsageEvents.mockClear();
+    await applyEmail("buyer");
+    await sent({ email: "buyer" });
+    await press("Next page");
+    await sent({ email: "buyer", cursor: "c2" });
+    expect(url()).toBe("/admin/usage-log");
+    expect(JSON.stringify(window.history.state)).not.toContain("buyer");
+
+    view.unmount();
+    await inBrowser(url());
+    await sent({});
+  });
+
+  it("sends one request on Apply and on Clear from page 2", async () => {
+    emailAndCursor();
+    await inBrowser("/admin/usage-log?cursor=c2");
+    mocks.searchUsageEvents.mockClear();
+    await applyEmail("buyer");
+    await sent({ email: "buyer" });
+
+    await press("Next page");
+    await sent({ email: "buyer", cursor: "c2" });
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "login");
+    await press("Apply");
+    await sent({ email: "buyer", kind: "login" });
+
+    await press("Next page");
+    await sent({ email: "buyer", kind: "login", cursor: "c2" });
+    await press("Apply");
+    await sent({ email: "buyer", kind: "login" });
+
+    await press("Next page");
+    await sent({ email: "buyer", kind: "login", cursor: "c2" });
+    await press("Clear filters");
+    await sent({});
+
+    await press("Next page");
+    await sent({ cursor: "c2" });
+    await press("Clear filters");
+    await sent({});
+    await press("Next page");
+    await sent({ cursor: "c2" });
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "run");
+    await press("Apply");
+    await sent({ kind: "run" });
+  });
+
+  it("adds no history entry for a new email, and Back never brings another page", async () => {
+    emailAndCursor();
+    await inBrowser("/admin/usage-log");
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "login");
+    await press("Apply");
+    await table();
+    await press("Next page");
+    await table();
+    const { length } = window.history;
+    mocks.searchUsageEvents.mockClear();
+
+    await applyEmail("one");
+    await sent({ email: "one", kind: "login" });
+    await applyEmail("two");
+    await sent({ email: "two", kind: "login" });
+    expect(window.history.length).toBe(length);
+    expect(url()).toBe("/admin/usage-log?kind=login");
+
+    // Back past both entries of these filters: other filters, and no page in the request.
+    window.history.go(-2);
+    await sent({ email: "two" });
+    expect(url()).toBe("/admin/usage-log");
+  });
+
+  it("ignores the page of a history entry while an email is applied", async () => {
+    emailAndCursor();
+    await inBrowser("/admin/usage-log");
+    await press("Next page"); // ?cursor=c2, of the unfiltered list
+    await table();
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "run");
+    await press("Apply");
+    await table();
+    mocks.searchUsageEvents.mockClear();
+    await applyEmail("buyer");
+    await sent({ email: "buyer", kind: "run" });
+
+    window.history.back();
+    await sent({ email: "buyer" });
+    await waitFor(() => expect(url()).toBe("/admin/usage-log"));
+    window.history.forward();
+    await sent({ email: "buyer", kind: "run" });
+  });
+
+  it("never shows a late answer to an older request", async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    mocks.searchUsageEvents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    renderApp("/admin/usage-log");
+    await screen.findByText("Loading…", { selector: '[role="status"]' });
+    mocks.searchUsageEvents.mockResolvedValue(page([events[1] as UsageEvent]));
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "login");
+    await press("Apply");
+    await screen.findByText("1 of 1 event");
+    answerFirst(page(events));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(screen.getByText("1 of 1 event")).toBeTruthy();
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+  });
+
+  it.each([
+    ["/admin/usage-log", mocks.searchUsageEvents, page(events), page([]), "4 of 4 events"],
+    ["/admin/errors", mocks.listRunErrors, errorPage(), errorPage([]), "2 of 2 errors"],
+  ] as const)(
+    "%s keeps one status region and changes its text",
+    async (path, mock, full, none, count) => {
+      let answer: (value: unknown) => void = () => {};
+      mock.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const view = renderApp(path);
+      const region = await screen.findByText("Loading…", { selector: '[role="status"]' });
+      answer({ ...full, data: { ...full.data, next_cursor: "c2" } });
+      await waitFor(() => expect(region.textContent).toBe(count));
+      mock.mockResolvedValue(none);
+      await press("Next page");
+      await waitFor(() => expect(region.textContent).toMatch(/^No /));
+      expect(view.container.contains(region)).toBe(true);
+    },
+  );
+});
+
 describe("errors", () => {
   it("lists codes with fixed reasons, the banner and what was not recorded", async () => {
     const { container } = renderApp("/admin/errors");

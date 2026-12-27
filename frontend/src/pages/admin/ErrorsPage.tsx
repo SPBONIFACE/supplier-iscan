@@ -1,13 +1,13 @@
 // The runs in error (#48; mock-up 54-errors): failed in the last 7 days, and paused now. Codes and
 // identifiers only; the reason is a fixed sentence per code.
-import { useCallback, useRef } from "react";
+import { Fragment, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { LoadingIndicator } from "../../components/ui";
+import { Button } from "../../components/ui";
 import { api, type RunError } from "../../lib/api";
 import { formatDateTime, formatNumber } from "../../lib/format";
 import { useTitle } from "../../lib/useTitle";
-import { errorsPath, LoadFailure, Pages, useListing } from "./shared";
+import { errorsPath, ListStatus, LoadFailure, Skeleton, useListing } from "./shared";
 
 const COLUMNS = ["time", "organisation", "run", "provider", "config", "code", "reason"] as const;
 
@@ -25,7 +25,7 @@ export function ErrorsPage() {
       }),
     [organisation, cursor],
   );
-  const { listing, reload } = useListing(read);
+  const { listing, reload, started } = useListing(read);
   const results = useRef<HTMLElement>(null);
   const nextPage = (after: string) => {
     const next = new URLSearchParams(params);
@@ -34,6 +34,17 @@ export function ErrorsPage() {
     results.current?.focus();
   };
   const name = listing.kind === "ready" ? listing.data.organisation_name : null;
+  const unapproved = listing.kind === "ready" ? listing.data.unapproved_paused : 0;
+  const status = (): string => {
+    if (listing.kind === "loading") return t("common.loading");
+    if (listing.kind !== "ready") return "";
+    if (listing.data.total === 0) return t("adminConsole.errorsList.empty");
+    return t("adminConsole.errorsList.shown", {
+      shown: formatNumber(listing.data.errors.length, i18n.language),
+      total: formatNumber(listing.data.total, i18n.language),
+      count: listing.data.total,
+    });
+  };
 
   return (
     <>
@@ -50,21 +61,19 @@ export function ErrorsPage() {
           <Link to={errorsPath()}>{t("adminConsole.errorsList.all")}</Link>
         </p>
       ) : null}
-      {listing.kind === "ready" && listing.data.unapproved_paused > 0 ? (
-        <div className="msg" role="status">
-          <p>
-            <strong>
-              {t("adminConsole.errorsList.unapproved", {
-                count: listing.data.unapproved_paused,
-              })}
-            </strong>
-          </p>
-          <p>{t("adminConsole.errorsList.unapprovedHelp")}</p>
-        </div>
-      ) : null}
+      <div role="status">
+        {unapproved > 0 ? (
+          <div className="msg">
+            <p>
+              <strong>{t("adminConsole.errorsList.unapproved", { count: unapproved })}</strong>
+            </p>
+            <p>{t("adminConsole.errorsList.unapprovedHelp")}</p>
+          </div>
+        ) : null}
+      </div>
       <section className="sect" aria-labelledby="errors-h" ref={results} tabIndex={-1}>
         <h2 id="errors-h">{t("adminConsole.errorsList.heading")}</h2>
-        {listing.kind === "loading" ? <LoadingIndicator /> : null}
+        {listing.kind === "loading" ? <Skeleton /> : null}
         {listing.kind === "error" ? (
           <LoadFailure message={t("adminConsole.loadError")} retry={() => void reload()} />
         ) : null}
@@ -76,29 +85,37 @@ export function ErrorsPage() {
             </p>
           </div>
         ) : null}
-        {listing.kind === "ready" ? (
-          listing.data.total === 0 ? (
-            <p role="status">{t("adminConsole.errorsList.empty")}</p>
-          ) : (
-            <>
-              <ErrorTable errors={listing.data.errors} />
-              <Pages
-                summary={t("adminConsole.errorsList.shown", {
-                  shown: formatNumber(listing.data.errors.length, i18n.language),
-                  total: formatNumber(listing.data.total, i18n.language),
-                  count: listing.data.total,
-                })}
-                onNext={
-                  listing.data.next_cursor
-                    ? () => nextPage(listing.data.next_cursor as string)
-                    : null
-                }
-              />
-            </>
-          )
+        {listing.kind === "ready" && listing.data.total > 0 ? (
+          <ErrorTable errors={listing.data.errors} />
         ) : null}
+        <ListStatus text={started ? status() : ""}>
+          {listing.kind === "ready" && listing.data.next_cursor ? (
+            <Button
+              variant="secondary"
+              onClick={() => nextPage(listing.data.next_cursor as string)}
+            >
+              {t("adminConsole.nextPage")}
+            </Button>
+          ) : null}
+        </ListStatus>
       </section>
     </>
+  );
+}
+
+/** A code that does not fit its line wraps after an underscore, never inside a word. */
+function Code({ value }: { value: string }) {
+  return (
+    <span>
+      {value.split("_").map((part, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one code never reorder
+        <Fragment key={index}>
+          {index ? "_" : null}
+          {index ? <wbr /> : null}
+          {part}
+        </Fragment>
+      ))}
+    </span>
   );
 }
 
@@ -109,8 +126,8 @@ function ErrorTable({ errors }: { errors: RunError[] }) {
     t(`adminConsole.errorsList.columns.${column}`);
   const notRecorded = t("adminConsole.errorsList.notRecorded");
   return (
-    <div className="tw">
-      <table className="tbl console-tbl">
+    <div className="console-tw">
+      <table className="tbl console-tbl console-errors">
         <caption className="vh">{t("adminConsole.errorsList.heading")}</caption>
         <thead>
           <tr>
@@ -130,7 +147,7 @@ function ErrorTable({ errors }: { errors: RunError[] }) {
               <td className="anywhere" data-label={label("organisation")}>
                 {error.organisation_name}
               </td>
-              <td className="anywhere mono run" data-label={label("run")}>
+              <td className="anywhere mono console-run" data-label={label("run")}>
                 {error.run_id}
               </td>
               <td className="anywhere" data-label={label("provider")}>
@@ -140,7 +157,7 @@ function ErrorTable({ errors }: { errors: RunError[] }) {
                 {error.config_id ?? "—"}
               </td>
               <td className="code mono" data-label={label("code")}>
-                {error.code ?? notRecorded}
+                {error.code ? <Code value={error.code} /> : notRecorded}
               </td>
               <td data-label={label("reason")}>
                 {error.code ? t(`adminConsole.errorsList.reason.${error.code}`) : notRecorded}

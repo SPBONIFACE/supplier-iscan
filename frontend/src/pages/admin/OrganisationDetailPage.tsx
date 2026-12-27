@@ -221,7 +221,7 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
         {organisation.invitations.length === 0 ? (
           <p>{t("adminConsole.detail.noInvitations")}</p>
         ) : (
-          <div className="tw">
+          <div className="console-tw">
             <table className="tbl console-tbl" aria-labelledby="invitations-h">
               <thead>
                 <tr>
@@ -287,7 +287,7 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
         {organisation.members.length === 0 ? (
           <p>{t("adminConsole.detail.noMembers")}</p>
         ) : (
-          <div className="tw">
+          <div className="console-tw">
             <table className="tbl console-tbl" aria-labelledby="members-h">
               <thead>
                 <tr>
