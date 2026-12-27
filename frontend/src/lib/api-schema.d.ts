@@ -2120,7 +2120,7 @@ export interface components {
             last_login_at: string | null;
         };
         OrganisationCreate: {
-            /** @description Surrounding spaces are removed; it must not be empty. */
+            /** @description Surrounding spaces are removed; it must not be empty, and a NUL character is refused. */
             name: string;
             /** @description Maximum number of users in the organisation. Null or absent means unlimited. */
             seat_limit?: number | null;
@@ -2128,7 +2128,7 @@ export interface components {
             profile_quota?: number | null;
             /** @description Length of the access period, counted from activation. Null or absent means unlimited. The maximum is a technical bound only. */
             access_period_days?: number | null;
-            /** @description When set, a first invitation is created for this email, in the same transaction. */
+            /** @description When set, a first invitation is created for this email, in the same transaction. A NUL character is refused. */
             invitation_email?: string | null;
         };
         Organisation: {
@@ -2325,7 +2325,7 @@ export interface components {
             access_ends_at: string;
         };
         InvitationCreate: {
-            /** @description Stored trimmed and lower-cased. */
+            /** @description Stored trimmed and lower-cased. A NUL character is refused. */
             email: string;
         };
         InvitationRefusal: {

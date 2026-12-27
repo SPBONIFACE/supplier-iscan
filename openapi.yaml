@@ -4902,7 +4902,8 @@ components:
       required: [name]
       properties:
         name:
-          description: Surrounding spaces are removed; it must not be empty.
+          description: >-
+            Surrounding spaces are removed; it must not be empty, and a NUL character is refused.
           type: string
           minLength: 1
           maxLength: 200
@@ -4925,7 +4926,8 @@ components:
           maximum: 36500
         invitation_email:
           description: >-
-            When set, a first invitation is created for this email, in the same transaction.
+            When set, a first invitation is created for this email, in the same transaction. A NUL
+            character is refused.
           type: [string, "null"]
           minLength: 1
           maxLength: 320
@@ -5326,7 +5328,7 @@ components:
       required: [email]
       properties:
         email:
-          description: Stored trimmed and lower-cased.
+          description: Stored trimmed and lower-cased. A NUL character is refused.
           type: string
           minLength: 3
           maxLength: 320
