@@ -41,6 +41,12 @@
 .anywhere {
   overflow-wrap: anywhere;
 }
+/* The links of an error summary wrap: on a phone a long field name would widen the page. */
+.msg li .btn-text {
+  line-height: var(--isc-font-line-height-compact);
+  text-align: left;
+  white-space: normal;
+}
 .sort {
   background: none;
   border: 0;
