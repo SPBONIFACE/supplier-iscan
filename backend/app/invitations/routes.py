@@ -21,6 +21,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
@@ -102,6 +103,33 @@ class CreatedInvitationOut(BaseModel):
     link: str
 
 
+def created_invitation_out(created: service.CreatedInvitation) -> CreatedInvitationOut:
+    invitation = created.invitation
+    return CreatedInvitationOut(
+        id=invitation.id,
+        organisation_id=invitation.organisation_id,
+        email=invitation.email,
+        expires_at=invitation.expires_at,
+        link=created.link,
+    )
+
+
+# Why an invitation is refused (components/schemas/InvitationRefusal).
+_REFUSALS: dict[type[Exception], tuple[str, str]] = {
+    service.EmailHasAccount: ("email_has_account", service.EMAIL_HAS_ACCOUNT),
+    service.SeatLimitReached: ("seat_limit_reached", service.SEAT_LIMIT_REACHED),
+    service.InvitationPending: ("invitation_pending", service.INVITATION_PENDING),
+}
+INVITATION_REFUSALS = tuple(_REFUSALS)
+
+
+def invitation_refusal(error: Exception) -> JSONResponse:
+    reason, detail = _REFUSALS[type(error)]
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT, content={"detail": detail, "reason": reason}
+    )
+
+
 class InvitationCheck(BaseModel):
     """Mirrors components/schemas/InvitationCheck."""
 
@@ -143,10 +171,17 @@ def _refused() -> HTTPException:
     response_model=CreatedInvitationOut,
 )
 def create_invitation(
-    id: str, body: InvitationCreate, db: DbSession, settings: CurrentSettings
-) -> CreatedInvitationOut:
+    id: str,
+    body: InvitationCreate,
+    response: Response,
+    db: DbSession,
+    settings: CurrentSettings,
+) -> CreatedInvitationOut | JSONResponse:
     organisation_id = parse_resource_id(id)
-    organisation = db.scalar(select(Organisation).where(Organisation.id == organisation_id))
+    # Locked: a double submit creates one invitation, and the second is told it is pending.
+    organisation = db.scalar(
+        select(Organisation).where(Organisation.id == organisation_id).with_for_update()
+    )
     if organisation is None:
         raise not_found()
     email = normalise_email(body.email)
@@ -154,18 +189,12 @@ def create_invitation(
         raise InvalidField("email", "Email is not valid.")
     try:
         created = service.create_invitation(db, organisation, email, settings, utc_now())
-    except service.EmailHasAccount:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=service.EMAIL_HAS_ACCOUNT) from None
+    except INVITATION_REFUSALS as error:
+        return invitation_refusal(error)
     db.commit()
-    invitation = created.invitation
-    logger.info("Invitation %s created for organisation %s", invitation.id, organisation.id)
-    return CreatedInvitationOut(
-        id=invitation.id,
-        organisation_id=invitation.organisation_id,
-        email=invitation.email,
-        expires_at=invitation.expires_at,
-        link=created.link,
-    )
+    logger.info("Invitation %s created for organisation %s", created.invitation.id, organisation.id)
+    response.headers.update(NO_STORE)
+    return created_invitation_out(created)
 
 
 @admin_router.delete(

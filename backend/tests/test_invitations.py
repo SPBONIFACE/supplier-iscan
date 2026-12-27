@@ -120,7 +120,7 @@ def test_inviting_an_email_that_has_an_account_answers_409(
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": EMAIL_HAS_ACCOUNT}
+    assert response.json() == {"detail": EMAIL_HAS_ACCOUNT, "reason": "email_has_account"}
     with Session(engine) as db:
         assert db.scalar(select(func.count()).select_from(Invitation)) == 0
 
