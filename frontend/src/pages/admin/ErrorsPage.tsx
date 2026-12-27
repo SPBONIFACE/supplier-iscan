@@ -108,7 +108,6 @@ function Code({ value }: { value: string }) {
   return (
     <span>
       {value.split("_").map((part, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one code never reorder
         <Fragment key={index}>
           {index ? "_" : null}
           {index ? <wbr /> : null}
