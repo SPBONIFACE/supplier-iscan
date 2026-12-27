@@ -602,6 +602,9 @@ def test_an_outage_pauses_the_run_and_a_resume_continues_without_duplicates(
     assert paused.pause_dependency == "structuring_provider"
     assert paused.pause_reason == "The structuring provider is unavailable."
     assert paused.counts_against_quota is False
+    # The provider behind the pause is recorded (#48), not lost in the stage's own exception.
+    assert (paused.error_code or "").startswith("provider_")
+    assert paused.error_config_id and paused.errored_at is not None
     stored = facts_of(engine, run_id)
     assert sorted(stored) == sorted(
         ["legal_form", "founding_year", "registration_year", "employee_count", "management_team"]

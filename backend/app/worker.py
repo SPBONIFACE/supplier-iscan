@@ -32,6 +32,7 @@ from app.db import Database, utc_now
 from app.deletion.job import DELETION_JOB
 from app.deletion.job import process_job as process_deletion_job
 from app.providers import Providers
+from app.runs.error_codes import RunFault
 from app.runs.executor import (
     INTERRUPTED,
     RUN_JOB,
@@ -140,7 +141,7 @@ def _process(
         if job.attempts > MAX_ATTEMPTS:
             logger.error("Run %s: job claimed %s times, run ended", run_id, job.attempts)
             with count_finished(database, run_id):
-                fail_run(database, run_id, INTERRUPTED)
+                fail_run(database, run_id, INTERRUPTED, RunFault("interrupted"))
         else:
             execute_run(RunEnvironment(database, stages, providers, beat), run_id)
     except LeaseLost:

@@ -395,9 +395,9 @@ def structuring_client(providers: Providers | None) -> StructuringClient:
         raise DependencyUnavailable("structuring_provider")
     try:
         return providers.structuring()
-    except ProviderError:
+    except ProviderError as error:
         logger.warning("The structuring provider is not usable")
-        raise DependencyUnavailable("structuring_provider") from None
+        raise DependencyUnavailable("structuring_provider", error) from None
 
 
 def _ask_safely(
@@ -414,7 +414,7 @@ def _ask_safely(
     except ProviderError as error:
         # An outage (StructuredOutputInvalid is handled in `ask`): the run pauses and resumes.
         logger.warning("Structuring provider call failed: %s", type(error).__name__)
-        raise DependencyUnavailable("structuring_provider") from None
+        raise DependencyUnavailable("structuring_provider", error) from None
 
 
 def load_run(database: Database, run_id: uuid.UUID, people: set[str]) -> RunData | None:

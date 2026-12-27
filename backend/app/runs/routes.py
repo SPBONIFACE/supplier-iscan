@@ -48,6 +48,7 @@ from app.organisations.scope import (
 )
 from app.profile_definition import ProfileDefinition
 from app.providers.usage import run_usage_totals
+from app.runs.error_codes import clear_fault
 from app.runs.executor import RUN_JOB
 from app.runs.refusal import check_resume, reserve_run_slot
 from app.runs.source_year import source_year
@@ -747,6 +748,7 @@ def stop_run(id: str, scope: OrganisationScoped, db: DbSession, request: Request
         # Nothing is executing: it ends now. A queued run's job finds it stopped and does nothing.
         run.status = "stopped"
         run.finished_at = utc_now()
+        clear_fault(run)
     db.commit()
     return _one(db, scope, run, hide_names(request, scope))
 
@@ -766,6 +768,7 @@ def resume_run(
     run.status = "queued"
     run.pause_dependency = None
     run.pause_reason = None
+    clear_fault(run)
     run.counts_against_quota = True
     queue.enqueue(db, RUN_JOB, {"run_id": str(run.id)})
     db.commit()

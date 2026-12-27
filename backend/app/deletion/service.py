@@ -30,6 +30,7 @@ from app.db import utc_now
 from app.deletion.data_classes import IDENTITY_DATA, PROFILES, RUN_CONTENT, Counts
 from app.models import IdentitySession, ProfileRun, SupplierIdentity, UsageEvent
 from app.models.runs import FINISHED_STATUSES
+from app.runs.error_codes import clear_fault
 from app.telemetry import span
 
 logger = logging.getLogger(__name__)
@@ -117,6 +118,7 @@ def _delete_profile(db: Session, organisation_id: uuid.UUID, run_id: uuid.UUID) 
         run.status = "stopped"
         run.stop_requested = True
         run.finished_at = run.finished_at or now
+        clear_fault(run)  # a paused run that is deleted is no longer in error
     identity_id = run.identity_id
     run.identity_id = None
     db.flush()
