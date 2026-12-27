@@ -42,7 +42,8 @@ def search(client: TestClient, **filters: Any) -> dict[str, Any]:
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
     assert_matches_contract(response, SEARCH, "post")
-    return response.json()
+    body: dict[str, Any] = response.json()
+    return body
 
 
 def errors(client: TestClient, **filters: Any) -> dict[str, Any]:
@@ -50,7 +51,8 @@ def errors(client: TestClient, **filters: Any) -> dict[str, Any]:
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
     assert_matches_contract(response, ERRORS, "get")
-    return response.json()
+    body: dict[str, Any] = response.json()
+    return body
 
 
 def add_event(
