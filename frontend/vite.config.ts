@@ -14,5 +14,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // The stylesheets are read as text by a test of their class names (vitest empties CSS by default).
+    css: { include: [/src\/styles\//] },
   },
 });

@@ -35,6 +35,7 @@ from app.identity.routes import router as identity_router
 from app.invitations.routes import admin_router as admin_invitations_router
 from app.invitations.routes import public_router as invitations_router
 from app.limits.budget import RunBudget
+from app.organisations.log_routes import router as admin_logs_router
 from app.organisations.member_routes import router as organisation_router
 from app.organisations.routes import router as admin_organisations_router
 from app.pdf.routes import router as pdf_router
@@ -234,6 +235,7 @@ def create_app(
     app.include_router(demo_router)
     app.include_router(admin_organisations_router)
     app.include_router(admin_invitations_router)
+    app.include_router(admin_logs_router)
     app.include_router(admin_suppression_router)
     app.include_router(admin_documents_router)
     app.include_router(admin_acceptances_router)

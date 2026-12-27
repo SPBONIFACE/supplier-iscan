@@ -19,7 +19,9 @@
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…",
     "signedInAs": "Connecté en tant que {{email}}",
-    "organisations": "Organisations"
+    "organisations": "Organisations",
+    "usageLog": "Journal d’utilisation",
+    "errors": "Erreurs"
   },
   "login": {
     "title": "Connexion",
@@ -1106,6 +1108,100 @@
       "past": "Erreur : choisissez une date future.",
       "failed": "Erreur : l’accès n’a pas pu être prolongé. Réessayez.",
       "noEnd": "Cette organisation n’a pas de fin d’accès à prolonger."
+    },
+    "nextPage": "Page suivante",
+    "errorsOf_one": "erreur pour {{name}}",
+    "errorsOf_other": "erreurs pour {{name}}",
+    "usageLog": {
+      "title": "Journal d’utilisation",
+      "intro": "Chaque analyse, connexion et connexion échouée, avec l’utilisateur, l’organisation et l’heure.",
+      "filterLabel": "Filtrer le journal d’utilisation",
+      "filters": {
+        "organisation_id": "Organisation",
+        "email": "Utilisateur",
+        "kind": "Type",
+        "from": "Du",
+        "to": "Au"
+      },
+      "allOrganisations": "Toutes les organisations",
+      "allKinds": "Tous les types",
+      "emailContains": "L’e-mail contient…",
+      "kinds": {
+        "run": "Analyse",
+        "login": "Connexion",
+        "login_failed": "Connexion échouée"
+      },
+      "apply": "Appliquer",
+      "clear": "Effacer les filtres",
+      "columns": {
+        "time": "Date et heure (UTC)",
+        "organisation": "Organisation",
+        "user": "Utilisateur",
+        "kind": "Type",
+        "detail": "Détail"
+      },
+      "failure": {
+        "wrong_password": "mot de passe incorrect",
+        "unknown_account": "compte inconnu : e-mail non enregistré"
+      },
+      "notCounted": "non décomptée",
+      "shown_one": "{{shown}} sur {{total}} événement",
+      "shown_other": "{{shown}} sur {{total}} événements",
+      "empty": "Aucun événement ne correspond à ces filtres.",
+      "refused": "Erreur : un filtre n’est pas valide. Corrigez-le ou effacez les filtres.",
+      "badPage": "Erreur : cette page de la liste n’est pas valide. Effacez les filtres.",
+      "organisationsError": "Erreur : la liste des organisations n’a pas pu être chargée.",
+      "invalid": {
+        "organisation_id": "Erreur : choisissez une organisation dans la liste.",
+        "email": "Erreur : l’e-mail contient un caractère non autorisé.",
+        "kind": "Erreur : choisissez un type dans la liste.",
+        "from": "Erreur : saisissez une date valide.",
+        "to": "Erreur : saisissez une date qui ne précède pas « Du »."
+      }
+    },
+    "errorsList": {
+      "title": "Erreurs",
+      "intro": "Erreurs des fournisseurs et des analyses. Aucune clé ni aucun contenu sur les fournisseurs n’est jamais affiché.",
+      "heading": "Échouées au cours des 7 derniers jours, et en pause actuellement",
+      "columns": {
+        "time": "Date et heure (UTC)",
+        "organisation": "Organisation",
+        "run": "Analyse",
+        "provider": "Fournisseur",
+        "config": "Configuration",
+        "code": "Code",
+        "reason": "Raison"
+      },
+      "notRecorded": "non enregistré",
+      "filtered": "Organisation : {{name}}.",
+      "all": "Toutes les organisations",
+      "unapproved_one": "{{count}} analyse en pause : configuration du fournisseur non approuvée.",
+      "unapproved_other": "{{count}} analyses en pause : configuration du fournisseur non approuvée.",
+      "unapprovedHelp": "Une fois une configuration approuvée sélectionnée, le membre peut reprendre l’analyse.",
+      "shown_one": "{{shown}} sur {{total}} erreur",
+      "shown_other": "{{shown}} sur {{total}} erreurs",
+      "empty": "Aucune analyse n’a échoué au cours des 7 derniers jours, et aucune n’est en pause.",
+      "refused": "Erreur : cette adresse n’est pas valide.",
+      "reason": {
+        "configuration_not_approved": "La configuration du fournisseur ne figure pas dans la liste approuvée. L’appel a été refusé, sans solution de repli.",
+        "setting_missing": "Un réglage de clé du fournisseur manque.",
+        "provider_timeout": "Le fournisseur n’a pas répondu à temps.",
+        "provider_connection": "Le fournisseur est injoignable.",
+        "provider_authentication": "Le fournisseur a refusé la clé.",
+        "provider_rate_limited": "La limite de débit du fournisseur est atteinte.",
+        "provider_rejected": "Le fournisseur a rejeté la requête.",
+        "provider_unavailable": "Le fournisseur est indisponible.",
+        "provider_invalid_response": "La réponse du fournisseur est inexploitable.",
+        "provider_unexpected": "L’appel au fournisseur a échoué pour une raison inattendue.",
+        "redaction_unavailable": "Les données personnelles n’ont pas pu être masquées : rien n’a été envoyé.",
+        "database_unavailable": "La base de données était indisponible.",
+        "network_failed": "Le réseau a échoué.",
+        "registry_unavailable": "Un registre des entreprises était indisponible.",
+        "website_unavailable": "Le site web était indisponible.",
+        "service_not_configured": "Le service n’est pas entièrement configuré.",
+        "interrupted": "L’analyse a été interrompue à plusieurs reprises.",
+        "unexpected": "Échec inattendu."
+      }
     }
   }
 }

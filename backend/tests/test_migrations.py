@@ -1,5 +1,6 @@
 """Alembic migrations: one head, reversible, and in step with the models."""
 
+import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -138,3 +139,49 @@ def test_existing_runs_take_the_language_of_their_latest_chat(empty_engine: Engi
         rows = connection.execute(text("SELECT id, profile_language FROM profile_runs")).all()
 
     assert {str(row.id): row.profile_language for row in rows} == {ids["r"]: "fr", ids["s"]: "en"}
+
+
+def test_the_run_fault_columns_migrate_over_existing_runs(empty_engine: Engine) -> None:
+    """#48: additive and nullable; the previous version's writes still work, and it reverses."""
+
+    def move(direction: str, revision: str) -> None:
+        with empty_engine.connect() as connection:
+            getattr(command, direction)(alembic_config(connection), revision)
+            connection.commit()
+
+    insert = text(
+        "INSERT INTO profile_runs (id, organisation_id, status, stage, stop_requested, "
+        "counts_against_quota, uncovered_sections) "
+        "VALUES (:id, :organisation, 'failed', 'collection', false, true, '[]')"
+    )
+    organisation = uuid.uuid4()
+
+    def add_run() -> None:
+        with empty_engine.begin() as connection:
+            connection.execute(insert, {"id": uuid.uuid4(), "organisation": organisation})
+
+    columns = {"error_code", "error_provider", "error_config_id", "errored_at"}
+
+    def present() -> set[str]:
+        return columns & {c["name"] for c in inspect(empty_engine).get_columns("profile_runs")}
+
+    move("upgrade", "d4b7e9a1c360")
+    with empty_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO organisations (id, name, status) VALUES (:id, 'Northwind', 'active')"
+            ),
+            {"id": organisation},
+        )
+    add_run()
+
+    move("upgrade", "head")
+    assert present() == columns
+    add_run()  # as the previous version writes, naming none of the new columns
+    move("downgrade", "d4b7e9a1c360")
+    assert present() == set()
+    move("upgrade", "head")
+
+    with empty_engine.connect() as connection:
+        rows = connection.execute(text("SELECT error_code, errored_at FROM profile_runs")).all()
+    assert [tuple(row) for row in rows] == [(None, None), (None, None)]

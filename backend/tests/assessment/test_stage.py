@@ -210,8 +210,11 @@ def test_an_outage_pauses_the_run_and_the_resume_drafts_once(engine: Engine) -> 
     organisation_id, run_id, facts = setup(engine)
     outage = ProviderCallError(provider="google", config_id="primary", kind="timeout")
 
-    with pytest.raises(DependencyUnavailable):
+    with pytest.raises(DependencyUnavailable) as raised:
         run_stage(engine, organisation_id, run_id, FakeStructuringAdapter([outage]))
+    cause = raised.value.cause
+    assert isinstance(cause, ProviderCallError)
+    assert (cause.kind, cause.config_id) == ("timeout", "primary")
     assert items_of(engine, run_id) == [] and run_row(engine, run_id).assessment_drafted_at is None
 
     adapter = FakeStructuringAdapter([answer(strength(facts["quality_management"])), answer()])

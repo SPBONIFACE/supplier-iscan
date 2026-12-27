@@ -44,11 +44,13 @@ DEPENDENCY_REASONS: dict[str, str] = {
 class DependencyUnavailable(Exception):
     """A stage raises it when a dependency it needs is down."""
 
-    def __init__(self, dependency: str) -> None:
+    def __init__(self, dependency: str, cause: ProviderError | None = None) -> None:
         if dependency not in DEPENDENCY_REASONS:
             raise ValueError(f"unknown dependency {dependency!r}")
         super().__init__(dependency)
         self.dependency = dependency
+        # The provider error behind it, for the recorded code and ids only (#48).
+        self.cause = cause
 
 
 class SyntheticFaultInjected(Exception):

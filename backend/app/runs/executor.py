@@ -22,6 +22,7 @@ from app.models import ProfileRun
 from app.models.runs import FINISHED_STATUSES, RUN_STAGES
 from app.profile_definition import ProfileDefinition
 from app.providers import Providers
+from app.runs.error_codes import RunFault, clear_fault, fault_of, record_fault
 from app.runs.stages import (
     LeaseLost,
     RunStopped,
@@ -71,6 +72,7 @@ def _finish(run: ProfileRun, status: str, counts: bool = True) -> None:
     run.status = status
     run.finished_at = utc_now()
     run.counts_against_quota = counts
+    clear_fault(run)  # `fail_run` then records why
 
 
 def _is_stopped(database: Database, run_id: uuid.UUID) -> bool:
@@ -90,7 +92,9 @@ def _is_deleted(database: Database, run_id: uuid.UUID) -> bool:
         return False
 
 
-def fail_run(database: Database, run_id: uuid.UUID, reason: str, counts: bool = True) -> None:
+def fail_run(
+    database: Database, run_id: uuid.UUID, reason: str, fault: RunFault, counts: bool = True
+) -> None:
     """End the run `failed`, whatever its status while it is not final: a run still `queued`
     (workers died between claiming the job and starting it, #13 follow-up) or `paused` ends too."""
     with database.session() as db:
@@ -98,10 +102,13 @@ def fail_run(database: Database, run_id: uuid.UUID, reason: str, counts: bool = 
         if run is not None and run.status not in FINISHED_STATUSES:
             _finish(run, "failed", counts=counts)
             run.error = reason
+            record_fault(run, fault)
             db.commit()
 
 
-def _pause(database: Database, run_id: uuid.UUID, dependency: str, reason: str) -> None:
+def _pause(
+    database: Database, run_id: uuid.UUID, dependency: str, reason: str, fault: RunFault
+) -> None:
     def change(run: ProfileRun) -> None:
         if run.stop_requested:
             _finish(run, "stopped")
@@ -110,6 +117,7 @@ def _pause(database: Database, run_id: uuid.UUID, dependency: str, reason: str) 
         run.pause_dependency = dependency
         run.pause_reason = reason
         run.counts_against_quota = False
+        record_fault(run, fault)
 
     _update(database, run_id, change)
 
@@ -211,6 +219,7 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
         if run.status == "queued":
             run.status = "running"
             run.started_at = run.started_at or utc_now()
+        clear_fault(run)  # resumed by a version that did not clear it
         organisation_id, first_stage = run.organisation_id, run.stage
         db.commit()
 
@@ -239,14 +248,15 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
     except RunBudgetExhausted as exhausted:
         record_failure("RunBudgetExhausted", {"iscan.stage": stage})
         _end_partial(env, run_id, stage, exhausted.done)
-    except ConfigurationError:
+    except ConfigurationError as error:
         # The operator named the setting in the log; the member gets a plain message, and the run
         # ends as failed (no request was sent).
         record_failure("ConfigurationError", {"iscan.stage": stage})
         logger.error(
             "Run %s failed in stage %s: the service is not configured", run_id, stage, exc_info=True
         )
-        fail_run(env.database, run_id, NOT_CONFIGURED, counts=False)  # a service fault (#103)
+        # A service fault (#103): not counted.
+        fail_run(env.database, run_id, NOT_CONFIGURED, fault_of(error), counts=False)
     except Exception as error:
         if _is_deleted(env.database, run_id):
             # The profile was deleted while the stage ran: what it tried to write was refused.
@@ -256,7 +266,7 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
         record_failure(type(error).__name__, {"iscan.stage": stage, "iscan.dependency": dependency})
         if dependency is None:
             logger.error("Run %s failed in stage %s", run_id, stage, exc_info=True)
-            fail_run(env.database, run_id, FAILED)
+            fail_run(env.database, run_id, FAILED, fault_of(error))
         else:
             logger.warning(
                 "Run %s paused in stage %s: %s unavailable (%s)",
@@ -265,4 +275,5 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
                 dependency,
                 type(error).__name__,
             )
-            _pause(env.database, run_id, dependency, pause_reason(error, dependency))
+            reason = pause_reason(error, dependency)
+            _pause(env.database, run_id, dependency, reason, fault_of(error))

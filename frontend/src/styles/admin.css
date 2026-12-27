@@ -57,21 +57,21 @@
   color: inherit;
   cursor: pointer;
 }
-.linkbox {
+.console-linkbox {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--isc-space-3);
   margin-top: var(--isc-space-4);
 }
-.linkbox .fld {
+.console-linkbox .fld {
   flex: 1 1 320px;
 }
-.linkbox input {
+.console-linkbox input {
   font-family: var(--isc-font-family-mono);
   font-size: var(--isc-font-size-sm);
 }
-.tw {
+.console-tw {
   overflow-x: auto;
 }
 /* Only names and addresses (.anywhere) break inside a word; the other columns keep theirs whole. */
@@ -82,9 +82,53 @@
 .console-tbl td.anywhere {
   overflow-wrap: anywhere;
 }
+/* A full run id takes two lines in a column, not six. */
+@media (min-width: 761px) {
+  .console-tbl td.console-run {
+    min-width: 22ch;
+  }
+}
 .sort-label {
   display: none;
 }
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--isc-space-3);
+  margin: var(--isc-space-4) 0 var(--isc-space-5);
+}
+.filters > .fld {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.filters select,
+.filters input {
+  width: 100%;
+  min-width: 0;
+}
+.filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--isc-space-3);
+  /* Level with the controls, under the labels. */
+  padding-top: var(--isc-space-5);
+}
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--isc-space-3);
+  margin-top: var(--isc-space-3);
+}
+.pages .meta {
+  margin: 0;
+}
+.console-tbl td.mono {
+  font-size: var(--isc-font-size-sm);
+}
+
 /* Stacked rows (base.css): the header row is visually hidden, so it holds no control. */
 @media (max-width: 760px) {
   .sort {
@@ -98,5 +142,45 @@
   }
   .console-tbl td > * {
     justify-self: start;
+  }
+}
+/* Seven columns do not fit a narrow window: the errors rows are stacked up to 1100px, as every
+   table is below 760px (base.css). The header row is then hidden; it holds no control. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .console-errors thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+  }
+  table.console-errors,
+  .console-errors tbody,
+  .console-errors tr,
+  .console-errors td {
+    display: block;
+    width: 100%;
+  }
+  .console-errors tr {
+    border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
+    padding: var(--isc-space-3) var(--isc-space-0);
+  }
+  .console-errors td {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: var(--isc-space-3);
+    border: 0;
+    height: auto;
+    padding: var(--isc-space-1) var(--isc-space-3);
+  }
+  .console-errors td.console-run {
+    min-width: 0;
+  }
+  .console-errors td::before {
+    content: attr(data-label);
+    font-size: var(--isc-font-size-sm);
+    font-weight: var(--isc-font-weight-semibold);
+    color: var(--isc-color-ink-secondary);
   }
 }

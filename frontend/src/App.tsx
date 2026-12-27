@@ -17,10 +17,12 @@ import { LoadingIndicator } from "./components/ui";
 import { AccountRulesPage } from "./pages/AccountRulesPage";
 import { ActivationPage } from "./pages/ActivationPage";
 import { CreateOrganisationPage } from "./pages/admin/CreateOrganisationPage";
+import { ErrorsPage } from "./pages/admin/ErrorsPage";
 import { ExtendAccessPage } from "./pages/admin/ExtendAccessPage";
 import { InvitePage } from "./pages/admin/InvitePage";
 import { OrganisationDetailPage } from "./pages/admin/OrganisationDetailPage";
 import { OrganisationsPage } from "./pages/admin/OrganisationsPage";
+import { UsageLogPage } from "./pages/admin/UsageLogPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DemoCardPanel, DemoComparisonPage, DemoLandingPage, DemoShell } from "./pages/DemoPages";
 import { IdentityChatPage } from "./pages/IdentityChatPage";
@@ -105,6 +107,8 @@ export function App() {
           {/* The administrator console (#48): a member sees the not-found page on every URL. */}
           <Route path="/admin" element={<AdminArea />}>
             <Route index element={<OrganisationsPage />} />
+            <Route path="usage-log" element={<UsageLogPage />} />
+            <Route path="errors" element={<ErrorsPage />} />
             <Route path="organisations/new" element={<CreateOrganisationPage />} />
             <Route path="organisations/:organisationId" element={<OrganisationDetailPage />} />
             <Route path="organisations/:organisationId/invite" element={<InvitePage />} />

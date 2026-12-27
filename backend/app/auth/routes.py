@@ -91,7 +91,10 @@ def login(
     body: LoginRequest, response: Response, db: DbSession, settings: CurrentSettings
 ) -> CurrentUser:
     now = utc_now()
-    user = db.scalar(select(User).where(User.email == normalise_email(body.email)))
+    email = normalise_email(body.email)
+    # PostgreSQL text holds no NUL character, so no account has such an email: it is not looked up,
+    # and fails as any unknown email does.
+    user = None if "\x00" in email else db.scalar(select(User).where(User.email == email))
 
     if user is None or not verify_password(user.password_hash, body.password):
         if user is None:

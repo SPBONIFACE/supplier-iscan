@@ -19,7 +19,9 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "signedInAs": "Signed in as {{email}}",
-    "organisations": "Organisations"
+    "organisations": "Organisations",
+    "usageLog": "Usage log",
+    "errors": "Errors"
   },
   "login": {
     "title": "Sign in",
@@ -1106,6 +1108,100 @@
       "past": "Error: choose a date in the future.",
       "failed": "Error: the access could not be extended. Try again.",
       "noEnd": "This organisation has no end of access to extend."
+    },
+    "nextPage": "Next page",
+    "errorsOf_one": "error for {{name}}",
+    "errorsOf_other": "errors for {{name}}",
+    "usageLog": {
+      "title": "Usage log",
+      "intro": "Every run, login and failed login, with user, organisation and time.",
+      "filterLabel": "Filter the usage log",
+      "filters": {
+        "organisation_id": "Organisation",
+        "email": "User",
+        "kind": "Kind",
+        "from": "From",
+        "to": "To"
+      },
+      "allOrganisations": "All organisations",
+      "allKinds": "All kinds",
+      "emailContains": "Email contains…",
+      "kinds": {
+        "run": "Run",
+        "login": "Login",
+        "login_failed": "Failed login"
+      },
+      "apply": "Apply",
+      "clear": "Clear filters",
+      "columns": {
+        "time": "Time (UTC)",
+        "organisation": "Organisation",
+        "user": "User",
+        "kind": "Kind",
+        "detail": "Detail"
+      },
+      "failure": {
+        "wrong_password": "wrong password",
+        "unknown_account": "unknown account: email not registered"
+      },
+      "notCounted": "not counted",
+      "shown_one": "{{shown}} of {{total}} event",
+      "shown_other": "{{shown}} of {{total}} events",
+      "empty": "No event matches these filters.",
+      "refused": "Error: a filter is not valid. Correct it, or clear the filters.",
+      "badPage": "Error: this page of the list is not valid. Clear the filters.",
+      "organisationsError": "Error: the list of organisations could not be loaded.",
+      "invalid": {
+        "organisation_id": "Error: choose an organisation from the list.",
+        "email": "Error: the email contains a character that is not allowed.",
+        "kind": "Error: choose a kind from the list.",
+        "from": "Error: enter a valid date.",
+        "to": "Error: enter a date that is not before “From”."
+      }
+    },
+    "errorsList": {
+      "title": "Errors",
+      "intro": "Provider and run errors. No key and no supplier content is ever shown.",
+      "heading": "Failed in the last 7 days, and paused now",
+      "columns": {
+        "time": "Time (UTC)",
+        "organisation": "Organisation",
+        "run": "Run",
+        "provider": "Provider",
+        "config": "Configuration",
+        "code": "Code",
+        "reason": "Reason"
+      },
+      "notRecorded": "not recorded",
+      "filtered": "Organisation: {{name}}.",
+      "all": "All organisations",
+      "unapproved_one": "{{count}} run paused: provider configuration not approved.",
+      "unapproved_other": "{{count}} runs paused: provider configuration not approved.",
+      "unapprovedHelp": "Once an approved configuration is selected, the member can resume the run.",
+      "shown_one": "{{shown}} of {{total}} error",
+      "shown_other": "{{shown}} of {{total}} errors",
+      "empty": "No run failed in the last 7 days, and none is paused.",
+      "refused": "Error: this address is not valid.",
+      "reason": {
+        "configuration_not_approved": "The provider configuration is not in the approved list. The call was refused; there is no fallback.",
+        "setting_missing": "A key setting of the provider is missing.",
+        "provider_timeout": "The provider did not answer in time.",
+        "provider_connection": "The provider could not be reached.",
+        "provider_authentication": "The provider refused the key.",
+        "provider_rate_limited": "The provider’s rate limit was reached.",
+        "provider_rejected": "The provider rejected the request.",
+        "provider_unavailable": "The provider is unavailable.",
+        "provider_invalid_response": "The provider’s answer could not be used.",
+        "provider_unexpected": "The provider call failed for an unexpected reason.",
+        "redaction_unavailable": "Personal data could not be redacted, so nothing was sent.",
+        "database_unavailable": "The database was unavailable.",
+        "network_failed": "The network failed.",
+        "registry_unavailable": "A company register was unavailable.",
+        "website_unavailable": "The website was unavailable.",
+        "service_not_configured": "The service is not fully configured.",
+        "interrupted": "The run was interrupted repeatedly.",
+        "unexpected": "Unexpected failure."
+      }
     }
   }
 }

@@ -64,6 +64,87 @@ export function Loaded<T>({
 
 export const organisationPath = (id: string): string => `/admin/organisations/${id}`;
 
+export const errorsPath = (organisationId?: string): string =>
+  organisationId ? `/admin/errors?organisation=${organisationId}` : "/admin/errors";
+
+export type Listing<T> =
+  | { kind: "loading" }
+  | { kind: "ready"; data: T }
+  | { kind: "invalid"; fields: string[] }
+  | { kind: "error" };
+
+/**
+ * A filtered, paged list. Unlike `useLoad`, a change of filter shows loading: the rows of other
+ * filters are never left on screen.
+ */
+export function useListing<T>(read: () => Promise<ApiResult<T>>) {
+  const [state, setState] = useState<{ of: unknown; listing: Listing<T> }>({
+    of: null,
+    listing: { kind: "loading" },
+  });
+  const latest = useRef(0);
+  const reload = useCallback(async () => {
+    latest.current += 1;
+    const mine = latest.current;
+    setState({ of: read, listing: { kind: "loading" } });
+    const result = await read();
+    if (mine !== latest.current) return;
+    if (result.ok) setState({ of: read, listing: { kind: "ready", data: result.data } });
+    else if (result.kind === "validation") {
+      const fields = result.errors.map((error) => error.field);
+      setState({ of: read, listing: { kind: "invalid", fields } });
+    } else if (result.kind !== "unauthorized") {
+      setState({ of: read, listing: { kind: "error" } });
+    }
+  }, [read]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  const listing: Listing<T> = state.of === read ? state.listing : { kind: "loading" };
+  // False until the first read starts: the status region is then mounted empty, and filled after.
+  return { listing, reload, started: state.of !== null };
+}
+
+/** A read that failed: a plain message and retry, never an empty list. */
+export function LoadFailure({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="msg" role="alert">
+      <p>{message}</p>
+      <p>
+        <Button variant="secondary" onClick={retry}>
+          {t("common.retry")}
+        </Button>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * What the list says about itself: loading, empty, or "50 of 1,412 events". The status region stays
+ * mounted and only its text changes, so that each change is announced.
+ */
+export function ListStatus({ text, children }: { text: string; children?: ReactNode }) {
+  return (
+    <div className="pages">
+      <p className="meta" role="status">
+        {text}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+/** The bars shown while loading; the words are in `ListStatus`. */
+export function Skeleton() {
+  return (
+    <div className="loading" aria-hidden="true">
+      <div className="skeleton" />
+      <div className="skeleton short" />
+    </div>
+  );
+}
+
 export function Crumb({ to, label }: { to: string; label: string }) {
   return (
     <span className="micro eyebrow anywhere">

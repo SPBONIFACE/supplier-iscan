@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { type AdminOrganisation, type AdminOrganisationList, api } from "../../lib/api";
 import { formatDate, formatEuro, formatMonth, formatNumber } from "../../lib/format";
 import { useTitle } from "../../lib/useTitle";
-import { badgeOf, Loaded, organisationPath, StatusBadge, useLoad } from "./shared";
+import { badgeOf, errorsPath, Loaded, organisationPath, StatusBadge, useLoad } from "./shared";
 
 const COLUMNS = ["name", "status", "members", "profiles", "ends", "cost", "errors"] as const;
 type Column = (typeof COLUMNS)[number];
@@ -83,7 +83,15 @@ function Overview({ data }: { data: AdminOrganisationList }) {
         </div>
         <div>
           <dt className="micro">{t("adminConsole.overview.errors")}</dt>
-          <dd>{t("adminConsole.errorCount", { count: summary.errors_7_days })}</dd>
+          <dd>
+            {summary.errors_7_days > 0 ? (
+              <Link to={errorsPath()}>
+                {t("adminConsole.errorCount", { count: summary.errors_7_days })}
+              </Link>
+            ) : (
+              t("adminConsole.errorCount", { count: summary.errors_7_days })
+            )}
+          </dd>
         </div>
         <div>
           <dt className="micro">{t("adminConsole.overview.organisations")}</dt>
@@ -148,7 +156,7 @@ function OrganisationTable({
   return (
     <section className="sect" aria-labelledby="all-h">
       <h2 id="all-h">{t("adminConsole.overview.all")}</h2>
-      <div className="tw">
+      <div className="console-tw">
         <table className="tbl console-tbl">
           <caption className="vh">{t("adminConsole.overview.title")}</caption>
           <thead>
@@ -204,7 +212,19 @@ function OrganisationTable({
                   {formatEuro(one.llm_cost_month_eur, language)}
                 </td>
                 <td className="num" data-label={label("errors")}>
-                  {formatNumber(one.errors_7_days, language)}
+                  {one.errors_7_days > 0 ? (
+                    <Link to={errorsPath(one.id)}>
+                      {formatNumber(one.errors_7_days, language)}{" "}
+                      <span className="vh">
+                        {t("adminConsole.errorsOf", {
+                          count: one.errors_7_days,
+                          name: one.name,
+                        })}
+                      </span>
+                    </Link>
+                  ) : (
+                    formatNumber(one.errors_7_days, language)
+                  )}
                 </td>
               </tr>
             ))}
