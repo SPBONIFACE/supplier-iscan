@@ -18,7 +18,8 @@
     "switchTo": "Switch language to {{language}}",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
-    "signedInAs": "Signed in as {{email}}"
+    "signedInAs": "Signed in as {{email}}",
+    "organisations": "Organisations"
   },
   "login": {
     "title": "Sign in",
@@ -193,15 +194,12 @@
       }
     }
   },
-  "placeholder": {
-    "admin": "The administrator area will appear here."
-  },
+  "placeholder": {},
   "titles": {
     "newProfile": "New profile",
     "run": "Run progress",
     "card": "Supplier card",
-    "compare": "Comparison",
-    "admin": "Administration"
+    "compare": "Comparison"
   },
   "notFound": {
     "title": "Page not found",
@@ -945,5 +943,169 @@
     "open": "Open the workspace",
     "opening": "Opening…",
     "openFailed": "Error: the workspace could not be opened because the service is not available right now. Your acceptance is recorded."
+  },
+  "adminConsole": {
+    "eyebrow": "Administration",
+    "loadError": "Error: the page could not be loaded. Try again; if the problem continues, check that the service is running.",
+    "crumb": "Organisations",
+    "unlimited": "unlimited",
+    "of": "{{used}} of {{limit}}",
+    "status": {
+      "pending_activation": "Pending activation",
+      "access_ended": "Access ended",
+      "acceptance_renewal_required": "Renewal required",
+      "active": "Active"
+    },
+    "fromActivation": "From activation",
+    "noEndDate": "No end date",
+    "errorsNote": "Errors: failed runs in the last 7 days and runs paused now.",
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errors",
+    "overview": {
+      "title": "Organisations",
+      "intro": "Members, usage, access and cost per organisation. Never supplier names or profile content.",
+      "create": "Create organisation",
+      "summary": "This month",
+      "spend": "LLM spend, {{month}}",
+      "spendOf": "{{spend}} of {{cap}}",
+      "noCap": "{{spend}} · no cap",
+      "runs": "Profile runs, {{month}}",
+      "insufficient_one": "{{runs}} · {{count}} insufficient sources, not counted",
+      "insufficient_other": "{{runs}} · {{count}} insufficient sources, not counted",
+      "errors": "Errors, last 7 days",
+      "organisations": "Organisations",
+      "pending_one": "{{total}} · {{count}} pending activation",
+      "pending_other": "{{total}} · {{count}} pending activation",
+      "all": "All organisations",
+      "emptyTitle": "No organisation yet",
+      "emptyBody": "Create an organisation and its first invitation. The person invited accepts the terms on the organisation’s behalf.",
+      "columns": {
+        "name": "Organisation",
+        "status": "Status",
+        "members": "Members",
+        "profiles": "Profiles used",
+        "ends": "Access ends",
+        "cost": "LLM cost, {{month}}",
+        "errors": "Errors, 7 days"
+      }
+    },
+    "detail": {
+      "activated": "Activated {{date}} · legal entity {{entity}}",
+      "download": "Download accepted package",
+      "downloading": "Preparing the package…",
+      "afterActivation": "Available after activation",
+      "downloadError": "Error: the package could not be downloaded. Try again in a few minutes.",
+      "createInvitation": "Create invitation",
+      "members": "Members",
+      "profiles": "Profiles used",
+      "ends": "Access ends",
+      "extend": "Extend…",
+      "cost": "LLM cost",
+      "costValue": "{{month}} in {{monthName}} · {{total}} in total",
+      "errors": "Errors, 7 days",
+      "data": "Data requests",
+      "noData": "None",
+      "dataStatus": {
+        "pending": "Deletion requested {{date}}, in progress",
+        "completed": "Deletion completed {{date}}",
+        "failed": "Deletion requested {{date}}, failed"
+      },
+      "extended": "Access extended to {{date}}.",
+      "invitations": "Invitations",
+      "invitationsNote": "Single-use links; expiry from the configured delay",
+      "noInvitations": "No invitation yet.",
+      "noMembers": "No member yet.",
+      "email": "Email",
+      "invitationStatus": "Status",
+      "created": "Created",
+      "expires": "Expires",
+      "actions": "Actions",
+      "statuses": {
+        "pending": "Pending",
+        "used": "Used",
+        "revoked": "Revoked",
+        "expired": "Expired"
+      },
+      "revoke": "Revoke…",
+      "revokeFor": " the invitation for {{email}}",
+      "role": "Role",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "representative": "Representative · accepted terms {{date}}",
+      "member": "Member",
+      "administrator": "Administrator"
+    },
+    "revoke": {
+      "title": "Revoke this invitation?",
+      "body": "The link sent to {{email}} stops working at once. This cannot be undone; create a new invitation if needed.",
+      "cancel": "Cancel",
+      "confirm": "Revoke invitation",
+      "busy": "Revoking…",
+      "done": "Invitation revoked",
+      "used": "This invitation has just been used, so it cannot be revoked.",
+      "error": "Error: the invitation could not be revoked. Try again."
+    },
+    "create": {
+      "title": "Create organisation",
+      "intro": "Creates the organisation and a first single-use invitation for the person who will accept the terms on its behalf.",
+      "name": "Organisation name",
+      "email": "Email of the person who will accept the terms",
+      "seats": "Seat limit",
+      "quota": "Profile quota",
+      "period": "Access period in days",
+      "emptyUnlimited": "Empty: unlimited.",
+      "periodHelp": "Counted from activation. Empty: unlimited.",
+      "cancel": "Cancel",
+      "submit": "Create and get the invitation link",
+      "submitting": "Creating…",
+      "summary_one": "Error: {{count}} field needs your attention.",
+      "summary_other": "Error: {{count}} fields need your attention.",
+      "nameRequired": "Error: enter the organisation name.",
+      "nameTaken": "Error: an organisation with this name already exists.",
+      "limit": "Error: enter a whole number of 1 or more, or leave the field empty.",
+      "periodLimit": "Error: enter a whole number from 1 to 36500, or leave the field empty.",
+      "failed": "Error: the organisation could not be created. Try again.",
+      "nameInvalid": "Error: the name contains a character that is not allowed."
+    },
+    "invite": {
+      "title": "Create invitation",
+      "email": "Email",
+      "note": "Note: {{seats}} seats used, {{pending}}.",
+      "pendingCount_one": "{{count}} invitation pending",
+      "pendingCount_other": "{{count}} invitations pending",
+      "cancel": "Cancel",
+      "submit": "Create invitation link",
+      "submitting": "Creating…",
+      "emailRequired": "Error: enter an email address.",
+      "emailInvalid": "Error: enter a full email address, such as name@example.org.",
+      "email_has_account": "Error: an account already exists for this email.",
+      "invitation_pending": "Error: an invitation for this email is still pending.",
+      "seat_limit_reached": "Error: the seat limit is reached.",
+      "failed": "Error: the invitation could not be created. Try again."
+    },
+    "link": {
+      "title": "Invitation link",
+      "created": "Invitation created for {{email}}.",
+      "once": "Copy the link now. It is shown only once: only its hash is stored. It works once and expires on {{date}}.",
+      "label": "Invitation link",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "byHand": "The link could not be copied. It is selected: copy it by hand.",
+      "done": "Done, back to the organisation"
+    },
+    "extend": {
+      "title": "Extend access",
+      "current": "Current end of access: {{date}}.",
+      "label": "New end of access",
+      "help": "Members can run profiles until the end of this date (UTC).",
+      "cancel": "Cancel",
+      "submit": "Extend access",
+      "submitting": "Extending…",
+      "required": "Error: choose a date.",
+      "afterEnd": "Error: choose a date after the current end of access ({{date}}).",
+      "past": "Error: choose a date in the future.",
+      "failed": "Error: the access could not be extended. Try again.",
+      "noEnd": "This organisation has no end of access to extend."
+    }
   }
 }

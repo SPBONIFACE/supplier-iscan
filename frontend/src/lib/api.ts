@@ -4,6 +4,13 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./api-schema";
 
+export type AdminOrganisation = components["schemas"]["AdminOrganisation"];
+export type AdminOrganisationDetail = components["schemas"]["AdminOrganisationDetail"];
+export type AdminOrganisationList = components["schemas"]["AdminOrganisationList"];
+export type OrganisationCreate = components["schemas"]["OrganisationCreate"];
+export type CreatedInvitation = components["schemas"]["CreatedInvitation"];
+export type InvitationSummary = components["schemas"]["InvitationSummary"];
+export type InvitationRefusalReason = components["schemas"]["InvitationRefusal"]["reason"];
 export type CurrentUser = components["schemas"]["CurrentUser"];
 export type InvitationCheck = components["schemas"]["InvitationCheck"];
 export type Language = components["schemas"]["Language"];
@@ -63,6 +70,12 @@ const ACCESS_REFUSAL_REASONS: readonly string[] = [
   "not_organisation_representative",
 ] satisfies AccessRefusalReason[];
 
+const INVITATION_REFUSAL_REASONS: readonly string[] = [
+  "email_has_account",
+  "seat_limit_reached",
+  "invitation_pending",
+] satisfies InvitationRefusalReason[];
+
 /** Why a call failed, in terms the screens act on. */
 export type ApiFailure = {
   ok: false;
@@ -79,6 +92,8 @@ export type ApiFailure = {
   current?: unknown;
   /** A 409 `deletion_pending` (#43): the id of the organisation's pending deletion request. */
   pendingDeletionId?: string;
+  /** Why an invitation was refused (409 on the administrator's creations, #48). */
+  invitationReason?: InvitationRefusalReason;
 };
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -156,6 +171,9 @@ function settle<T>(raw: Raw<T>): ApiResult<T> {
       ...result,
       detail: typeof body?.detail === "string" ? body.detail : undefined,
       current: body?.current,
+      ...(typeof reason === "string" && INVITATION_REFUSAL_REASONS.includes(reason)
+        ? { invitationReason: reason as InvitationRefusalReason }
+        : {}),
       ...(reason === "deletion_pending" && typeof requestId === "string"
         ? { pendingDeletionId: requestId }
         : {}),
@@ -412,4 +430,65 @@ export const api = {
 
   getOrganisationDataDeletion: (id: string) =>
     call(() => client.GET("/organisation/data-deletion/{id}", { params: { path: { id } } })),
+
+  /** The administrator console (#48): organisations, never their profile content. */
+  listAdminOrganisations: () => call(() => client.GET("/admin/organisations")),
+
+  getAdminOrganisation: (id: string) =>
+    call(() => client.GET("/admin/organisations/{id}", { params: { path: { id } } })),
+
+  createOrganisation: (body: OrganisationCreate) =>
+    call(() => client.POST("/admin/organisations", { body })),
+
+  extendOrganisationAccess: (id: string, accessEndsAt: string) =>
+    call(() =>
+      client.PATCH("/admin/organisations/{id}", {
+        params: { path: { id } },
+        body: { access_ends_at: accessEndsAt },
+      }),
+    ),
+
+  createInvitation: (id: string, email: string) =>
+    call(() =>
+      client.POST("/admin/organisations/{id}/invitations", {
+        params: { path: { id } },
+        body: { email },
+      }),
+    ),
+
+  /** 204, nothing in the body. */
+  async revokeInvitation(id: string): Promise<ApiResult<null>> {
+    try {
+      const raw = await client.DELETE("/admin/invitations/{id}", { params: { path: { id } } });
+      return raw.response.ok
+        ? { ok: true, data: null }
+        : settle({ error: raw.error, response: raw.response });
+    } catch {
+      return failure(0);
+    }
+  },
+
+  listOrganisationAcceptances: (id: string) =>
+    call(() => client.GET("/admin/organisations/{id}/acceptances", { params: { path: { id } } })),
+
+  async downloadAcceptancePackage(
+    id: string,
+  ): Promise<ApiResult<{ blob: Blob; filename: string }>> {
+    try {
+      const raw = await client.GET("/admin/organisations/{id}/acceptance-package", {
+        params: { path: { id } },
+        parseAs: "blob",
+      });
+      if (raw.response.ok && raw.data instanceof Blob) {
+        const named = /filename="([A-Za-z0-9._-]+)"/.exec(
+          raw.response.headers.get("Content-Disposition") ?? "",
+        );
+        const filename = named?.[1] ?? "acceptance-package.zip";
+        return { ok: true, data: { blob: raw.data, filename } };
+      }
+      return settle({ error: raw.error, response: raw.response });
+    } catch {
+      return failure(0);
+    }
+  },
 };

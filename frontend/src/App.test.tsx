@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   listRuns: vi.fn(),
   getOrganisation: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
+  listAdminOrganisations: vi.fn(),
 }));
 
 vi.mock("./lib/api", () => ({
@@ -26,6 +27,7 @@ vi.mock("./lib/api", () => ({
     getDisclosure: mocks.getDisclosure,
     listRuns: mocks.listRuns,
     getOrganisation: mocks.getOrganisation,
+    listAdminOrganisations: mocks.listAdminOrganisations,
   },
   setUnauthorizedHandler: mocks.setUnauthorizedHandler,
 }));
@@ -63,12 +65,13 @@ describe("login", () => {
   it("takes an administrator to the administrator area", async () => {
     signedOut();
     mocks.login.mockResolvedValue(ok(admin));
+    mocks.listAdminOrganisations.mockResolvedValue(fail("unavailable", 503));
     const user = userEvent.setup();
     renderApp("/login");
     await user.type(await screen.findByLabelText("Email"), "root@example.org");
     await user.type(screen.getByLabelText("Password"), "x");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "Administration" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Organisations" })).toBeTruthy();
     expect(where()).toBe("/admin");
   });
 

@@ -1,0 +1,102 @@
+/* The administrator console (#48; mock-ups 54-console-*, 54-org-*, 54-invitation-*). */
+.brand .area {
+  font-family: var(--isc-font-family-sans);
+  font-size: var(--isc-font-size-sm);
+  font-weight: var(--isc-font-weight-regular);
+  color: var(--isc-color-ink-secondary);
+  margin-left: var(--isc-space-3);
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin: 0;
+  border-top: var(--isc-border-hairline) solid var(--isc-color-ink);
+}
+.figures > div {
+  padding: var(--isc-space-3) var(--isc-space-4) var(--isc-space-3) 0;
+  border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
+}
+.figures dt {
+  color: var(--isc-color-ink-secondary);
+  margin-bottom: var(--isc-space-1);
+}
+.figures dd {
+  margin: 0;
+}
+.sect-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--isc-space-3);
+  margin-bottom: var(--isc-space-4);
+}
+.sect-h .meta {
+  margin: 0;
+}
+.console {
+  max-width: 560px;
+}
+/* Long names and addresses wrap instead of widening the page. */
+.anywhere {
+  overflow-wrap: anywhere;
+}
+/* The links of an error summary wrap: on a phone a long field name would widen the page. */
+.msg li .btn-text {
+  line-height: var(--isc-font-line-height-compact);
+  text-align: left;
+  white-space: normal;
+}
+.sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.linkbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--isc-space-3);
+  margin-top: var(--isc-space-4);
+}
+.linkbox .fld {
+  flex: 1 1 320px;
+}
+.linkbox input {
+  font-family: var(--isc-font-family-mono);
+  font-size: var(--isc-font-size-sm);
+}
+.tw {
+  overflow-x: auto;
+}
+/* Only names and addresses (.anywhere) break inside a word; the other columns keep theirs whole. */
+.console-tbl th,
+.console-tbl td {
+  overflow-wrap: normal;
+}
+.console-tbl td.anywhere {
+  overflow-wrap: anywhere;
+}
+.sort-label {
+  display: none;
+}
+/* Stacked rows (base.css): the header row is visually hidden, so it holds no control. */
+@media (max-width: 760px) {
+  .sort {
+    display: none;
+  }
+  .sort-label {
+    display: inline;
+  }
+  .console-tbl td.num {
+    text-align: left;
+  }
+  .console-tbl td > * {
+    justify-self: start;
+  }
+}

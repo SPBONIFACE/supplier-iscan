@@ -16,6 +16,11 @@ import { Layout } from "./components/Layout";
 import { LoadingIndicator } from "./components/ui";
 import { AccountRulesPage } from "./pages/AccountRulesPage";
 import { ActivationPage } from "./pages/ActivationPage";
+import { CreateOrganisationPage } from "./pages/admin/CreateOrganisationPage";
+import { ExtendAccessPage } from "./pages/admin/ExtendAccessPage";
+import { InvitePage } from "./pages/admin/InvitePage";
+import { OrganisationDetailPage } from "./pages/admin/OrganisationDetailPage";
+import { OrganisationsPage } from "./pages/admin/OrganisationsPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DemoCardPanel, DemoComparisonPage, DemoLandingPage, DemoShell } from "./pages/DemoPages";
 import { IdentityChatPage } from "./pages/IdentityChatPage";
@@ -24,7 +29,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { NewProfilePage } from "./pages/NewProfilePage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { RunPage } from "./pages/RunPage";
-import { NotFoundPage, Placeholder } from "./pages/Simple";
+import { NotFoundPage } from "./pages/Simple";
 import { SupplierCardPage, WorkspaceShell } from "./pages/SupplierCardPanel";
 
 /**
@@ -65,7 +70,7 @@ function Home() {
 function AdminArea() {
   const { user } = useAuth();
   if (user?.role !== "admin") return <NotFoundPage />;
-  return <Placeholder titleKey="titles.admin" bodyKey="placeholder.admin" />;
+  return <Outlet />;
 }
 
 export function App() {
@@ -88,7 +93,7 @@ export function App() {
           <Route path={ACTIVATION_PATH} element={<ActivationPage />} />
           <Route path={ACCOUNT_RULES_PATH} element={<AccountRulesPage />} />
           <Route path={ORGANISATION_PATH} element={<OrganisationPage />} />
-          {/* Placeholders: #38 comparison, #48 admin. */}
+          {/* Placeholder: #38 comparison. */}
           <Route element={<WorkspaceShell />}>
             <Route path="/workspace" element={null} />
           </Route>
@@ -97,7 +102,15 @@ export function App() {
           <Route path="/profiles/new/:sessionId" element={<IdentityChatPage />} />
           <Route path="/profiles/:profileId/run" element={<RunPage />} />
           <Route path="/compare" element={<ComparisonPage />} />
-          <Route path="/admin" element={<AdminArea />} />
+          {/* The administrator console (#48): a member sees the not-found page on every URL. */}
+          <Route path="/admin" element={<AdminArea />}>
+            <Route index element={<OrganisationsPage />} />
+            <Route path="organisations/new" element={<CreateOrganisationPage />} />
+            <Route path="organisations/:organisationId" element={<OrganisationDetailPage />} />
+            <Route path="organisations/:organisationId/invite" element={<InvitePage />} />
+            <Route path="organisations/:organisationId/extend" element={<ExtendAccessPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   getOrganisationActivation: vi.fn(),
   activateOrganisation: vi.fn(),
   getLatestOrganisationDataDeletion: vi.fn(),
+  listAdminOrganisations: vi.fn(),
 }));
 
 vi.mock("../lib/api", () => ({ api: mocks, setUnauthorizedHandler: vi.fn() }));
@@ -159,8 +160,9 @@ describe("routing to the activation screen", () => {
     await screen.findByRole("heading", { name: "Profiles" });
     first.unmount();
     mocks.getCurrentUser.mockResolvedValue(ok(admin));
+    mocks.listAdminOrganisations.mockResolvedValue(fail("unavailable", 503));
     renderApp("/activation");
-    await screen.findByRole("heading", { name: "Administration" });
+    await screen.findByRole("heading", { name: "Organisations" });
     expect(mocks.activateOrganisation).not.toHaveBeenCalled();
   });
 

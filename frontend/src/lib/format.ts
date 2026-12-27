@@ -28,6 +28,20 @@ export function formatNumber(value: number, language: string): string {
   return new Intl.NumberFormat(locale(language)).format(value);
 }
 
+/** An amount in euros from the API's decimal string: "€38.20", "38,20 €". */
+export function formatEuro(value: string, language: string): string {
+  return new Intl.NumberFormat(locale(language), { style: "currency", currency: "EUR" }).format(
+    Number(value),
+  );
+}
+
+/** The name of the month in UTC: "December", "décembre". */
+export function formatMonth(value: Date, language: string): string {
+  return new Intl.DateTimeFormat(locale(language), { month: "long", timeZone: "UTC" }).format(
+    value,
+  );
+}
+
 /**
  * The full country name for an ISO 3166-1 alpha-2 code in the interface language ("Germany",
  * "Allemagne"), from the browser's built-in `Intl.DisplayNames`. An unknown code, or a value that

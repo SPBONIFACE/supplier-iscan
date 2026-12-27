@@ -28,6 +28,7 @@ INVALID_INVITATION = "This invitation link is not valid. Ask your administrator 
 SEAT_LIMIT_REACHED = "Seat limit reached."
 EMAIL_HAS_ACCOUNT = "An account already exists for this email."
 ALREADY_USED = "This invitation has already been used."
+INVITATION_PENDING = "An invitation for this email is still pending."
 
 # Enough to catch a typo; the address is not verified (no email is sent).
 _EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -45,6 +46,10 @@ class SeatLimitReached(Exception):
 
 class EmailHasAccount(Exception):
     """An invitation for an email that already has an account (409)."""
+
+
+class InvitationPending(Exception):
+    """A second invitation while one for this email and organisation is still pending (409)."""
 
 
 class InvitationAlreadyUsed(Exception):
@@ -85,6 +90,24 @@ def count_members(db: Session, organisation_id: uuid.UUID) -> int:
     )
 
 
+def _seats_full(db: Session, organisation: Organisation) -> bool:
+    return (
+        organisation.seat_limit is not None
+        and count_members(db, organisation.id) >= organisation.seat_limit
+    )
+
+
+def invitation_status(invitation: Invitation, now: datetime) -> str:
+    """First match: used, revoked, expired, else pending (#48)."""
+    if invitation.used_at is not None:
+        return "used"
+    if invitation.revoked_at is not None:
+        return "revoked"
+    if invitation.expires_at <= now:
+        return "expired"
+    return "pending"
+
+
 def _email_has_account(db: Session, email: str) -> bool:
     return db.scalar(select(User.id).where(User.email == email)) is not None
 
@@ -92,9 +115,28 @@ def _email_has_account(db: Session, email: str) -> bool:
 def create_invitation(
     db: Session, organisation: Organisation, email: str, settings: Settings, now: datetime
 ) -> CreatedInvitation:
-    """Add an invitation (the caller commits). `email` is already normalised and valid."""
+    """Add an invitation (the caller commits). `email` is already normalised and valid.
+
+    The caller holds the organisation row (locked, or inserted by this transaction), so that two
+    requests at the same moment are checked one after the other.
+    """
     if _email_has_account(db, email):
         raise EmailHasAccount
+    if _seats_full(db, organisation):
+        raise SeatLimitReached
+    pending = db.scalar(
+        select(Invitation.id)
+        .where(
+            Invitation.organisation_id == organisation.id,
+            Invitation.email == email,
+            Invitation.used_at.is_(None),
+            Invitation.revoked_at.is_(None),
+            Invitation.expires_at > now,
+        )
+        .limit(1)
+    )
+    if pending is not None:
+        raise InvitationPending
     token = new_token()
     invitation = Invitation(
         organisation_id=organisation.id,
@@ -158,10 +200,7 @@ def accept_invitation(db: Session, token: str, password: str, now: datetime) -> 
     ).one()
     if _email_has_account(db, invitation.email):
         raise InvitationRefused
-    if (
-        organisation.seat_limit is not None
-        and count_members(db, organisation.id) >= organisation.seat_limit
-    ):
+    if _seats_full(db, organisation):
         raise SeatLimitReached
 
     user = User(
