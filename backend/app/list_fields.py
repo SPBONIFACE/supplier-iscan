@@ -8,8 +8,10 @@ field's own row keeps working. Entries are always ordered by n as a number (`#2`
 never by the text of the key.
 
 Two values with the same site key are the same site: the first one kept stays, with its quote and
-source. The extraction stage (both concurrency paths), the targeted search for empty fields, the
-routes, the assessment and the evaluation harness all use this module, never a copy of it.
+source. Two values giving the same total ("31 production sites", "31 plants in 26 countries") are
+also one entry: the first one that gives the number of countries stays. The extraction stage (both
+concurrency paths), the targeted search for empty fields, the routes, the assessment and the
+evaluation harness all use this module, never a copy of it.
 """
 
 import re
@@ -25,6 +27,19 @@ SEPARATOR: Final = "#"
 # The first comma or opening bracket ends the part of a value that names the site.
 _SITE_END = re.compile(r"[,(\[{（【]")
 _NOT_WORD = re.compile(r"[\W_]+")
+
+
+# A value that only counts the sites, on folded text: "31 production sites in 26 countries". What
+# follows the noun must be nothing, a spread or punctuation, so "3 plants in Lyon" is a place.
+_TOTAL = re.compile(
+    r"(?P<about>(?:over|more than|about|around|some|plus de|environ) )?(?P<count>\d+) "
+    r"(?:(?:production|manufacturing|industrial) )?"
+    r"(?:sites?|plants?|factory|factories|facilities|usines?)"
+    r"(?: (?:de production|de fabrication|industriels?))?"
+    r"(?=$|[,;(]| (?:worldwide|globally|around the world|dans le monde)\b"
+    r"| (?:in|dans) \d+ (?:countries|pays)\b)"
+)
+_COUNTRIES = re.compile(r"\b(?:in|dans) (\d+) (?:countries|pays)\b")
 
 
 class Merged(StrEnum):
@@ -65,15 +80,42 @@ def site_key(value: str) -> str:
     return " ".join(_NOT_WORD.sub(" ", head).split())
 
 
+def _total(value: str) -> tuple[bool, str, str | None] | None:
+    """What a value that only counts the sites says: approximate or not, the count, and the
+    number of countries when given. None for any other value."""
+    text = " ".join(fold(value).split())
+    found = _TOTAL.match(text)
+    if found is None:
+        return None
+    countries = _COUNTRIES.search(text)
+    return bool(found["about"]), found["count"], countries[1] if countries else None
+
+
+def _same_site(first: str, second: str) -> bool:
+    a, b = _total(first), _total(second)
+    if a is not None and b is not None:
+        return a[:2] == b[:2] and (a[2] == b[2] or None in (a[2], b[2]))
+    return site_key(first) == site_key(second)
+
+
+def _adds_countries(entry: str, candidate: str) -> bool:
+    a, b = _total(entry), _total(candidate)
+    return a is not None and b is not None and a[2] is None and b[2] is not None
+
+
 def add_entry[T](
     entries: list[T], candidate: T, value_of: Callable[[T], str], cap: int = LIST_MAX_ENTRIES
 ) -> Merged:
     """Merge one kept value into the entries of a list field, in canonical order: a value with the
-    site key of an entry already kept is dropped (the first keeps its value, quote and source);
-    beyond `cap` entries nothing is stored."""
-    key = site_key(value_of(candidate))
-    if any(site_key(value_of(entry)) == key for entry in entries):
-        return Merged.DUPLICATE
+    site key of an entry already kept is dropped (the first keeps its value, quote and source),
+    except that a total giving the number of countries takes the place of the same total without
+    it; beyond `cap` entries nothing is stored."""
+    value = value_of(candidate)
+    for position, entry in enumerate(entries):
+        if _same_site(value_of(entry), value):
+            if _adds_countries(value_of(entry), value):
+                entries[position] = candidate
+            return Merged.DUPLICATE
     if len(entries) >= cap:
         return Merged.OVER_CAP
     entries.append(candidate)

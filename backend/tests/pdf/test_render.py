@@ -197,6 +197,10 @@ def test_rules_guidance_shows_the_provenance_rules_and_the_recommendation_blocks
     assert has(text, "Proposed relationship level") and has(text, "Relationship: strategic")
     assert has(text, "Buyer context changed since this draft")
     assert has(text, "If you are reviewing this supplier for the first time")
+    assert text.count("Provenance: rules in code (no AI model)") == 1
+    # The rules' own statement gives way to the guidance block, which has the same text.
+    assert has(text, "Financial statements for FY 2025.")
+    assert not has(text, "Supplier-entity accounts are not public.")
     assert metadata_of(content)["/rulesguidance"] == "true"
 
 
@@ -370,3 +374,12 @@ def test_a_group_level_fact_carries_its_label_in_both_languages_and_others_none(
     assert english.count("Group level: Amcor plc") == 1
     assert french.count("Niveau groupe : Amcor plc") == 1
     assert "Group level" not in htmllib.unescape(render_html(card("en")))
+
+
+def test_a_fact_from_an_older_address_carries_its_year_in_both_languages() -> None:
+    facts = all_facts()
+    facts[0] = facts[0].model_copy(update={"source_year": 2022})
+
+    assert "Source dated 2022" in htmllib.unescape(render_html(card("en", facts=facts)))
+    assert "Source datée de 2022" in htmllib.unescape(render_html(card("fr", facts=facts)))
+    assert "Source dated" not in htmllib.unescape(render_html(card("en")))

@@ -454,6 +454,7 @@
     },
     "redactedExtract": "Extrait masqué",
     "groupLevel": "Niveau groupe : {{name}}",
+    "sourceDated": "Source datée de {{year}}",
     "groupTag": "Groupe",
     "redacted": "masqué",
     "foundIn": "Trouvé dans <cite>{{source}}</cite> le {{date}}",

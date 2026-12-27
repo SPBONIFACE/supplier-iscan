@@ -141,6 +141,12 @@ export function SourceTypeLabel({ type }: { type: Fact["source_type"] }) {
   return type ? <span className="ev">{t(`card.sourceType.${type}`)}</span> : null;
 }
 
+/** "Source dated <year>": the source's address carries an earlier year than its fetch date. */
+export function SourceYearLabel({ year }: { year: Fact["source_year"] }) {
+  const { t } = useTranslation();
+  return year ? <span className="ev">{t("card.sourceDated", { year: String(year) })}</span> : null;
+}
+
 /** "Group level: <name>" on a fact whose source names the parent group, not the entity (#195). */
 export function GroupLevelLabel({ name }: { name: Fact["group_level"] }) {
   const { t } = useTranslation();
@@ -228,6 +234,7 @@ export function QuoteBlock({
         ) : null}
         <div className="labels">
           <SourceTypeLabel type={fact.source_type} />
+          <SourceYearLabel year={fact.source_year} />
           <GroupLevelLabel name={fact.group_level} />
           {fact.quote_redacted ? <span className="ev">{t("card.redactedExtract")}</span> : null}
         </div>
@@ -448,6 +455,7 @@ export function FactRow({
               ) : null}
               <span className="f-src">
                 <SourceTypeLabel type={evidence.source_type} />
+                <SourceYearLabel year={evidence.source_year} />
                 <GroupLevelLabel name={evidence.group_level} />
                 {evidence.quote_redacted ? <RedactedLabel /> : null}
               </span>
@@ -562,6 +570,7 @@ function Chip({
         chipRef={quote.chip}
       />
       <SourceTypeLabel type={row.source_type} />
+      <SourceYearLabel year={row.source_year} />
       <GroupLevelLabel name={row.group_level} />
       {row.quote_redacted ? <RedactedLabel /> : null}
     </div>

@@ -61,6 +61,7 @@ from app.financial.guidance import (
     Observations,
     build_guidance,
     financial_year,
+    stated_year,
 )
 from app.financial.table import CountryTable
 from app.limits.budget import RunBudgetExhausted
@@ -342,13 +343,19 @@ def make_assessment_stage(
             raise RunBudgetExhausted(done)  # nothing drafted: nothing to keep
         guidance = None
         if table is not None:
+            year = financial_year(utc_now().date())
+            periods = collected_periods(data.facts, year)
             guidance = build_guidance(
                 table,
                 data.country,
                 data.language,
-                financial_year(utc_now().date()),
+                year,
                 data.natural_person,
-                Observations(collected=collected_documents(data.facts)),
+                Observations(
+                    collected=collected_documents(data.facts),
+                    periods=periods,
+                    latest_period=max(periods.values(), default=None),
+                ),
             )
         _store(context, drafts, tally, guidance, table)
         if unfinished:
@@ -360,14 +367,27 @@ def make_assessment_stage(
 
 def collected_documents(facts: list[FactView]) -> frozenset[str]:
     """The document types backed by a kept financial fact of the run."""
-    return frozenset(
-        FINANCIAL_FIELDS[fact.field]
-        for fact in facts
-        if fact.usable
+    return frozenset(FINANCIAL_FIELDS[fact.field] for fact in facts if _is_financial(fact))
+
+
+def _is_financial(fact: FactView) -> bool:
+    return (
+        fact.usable
         and fact.field in FINANCIAL_FIELDS
         # The supplier's own claim is not a filed statement (#134): it does not clear the gap.
         and fact.source_type != "supplier_claim"
     )
+
+
+def collected_periods(facts: list[FactView], latest: int) -> dict[str, int]:
+    """The latest financial year stated for each document type of `collected_documents`."""
+    periods: dict[str, int] = {}
+    for fact in facts:
+        year = stated_year(fact.value, latest) if _is_financial(fact) else None
+        if year is not None:
+            document = FINANCIAL_FIELDS[fact.field]
+            periods[document] = max(year, periods.get(document, year))
+    return periods
 
 
 def structuring_client(providers: Providers | None) -> StructuringClient:

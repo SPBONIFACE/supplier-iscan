@@ -12,7 +12,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.assessment.rules import FactView
-from app.assessment.stage import collected_documents, make_assessment_stage
+from app.assessment.stage import collected_documents, collected_periods, make_assessment_stage
 from app.db import Database
 from app.models import AssessmentItem, Fact, ProfileRun
 from app.providers.errors import ProviderCallError
@@ -300,3 +300,17 @@ def test_a_supplier_claim_is_not_a_collected_financial_document() -> None:
     assert collected_documents([fact("revenue", "third_party")]) == frozenset({"income_statement"})
     mixed = [fact("revenue", "supplier_claim"), fact("equity", "third_party")]
     assert collected_documents(mixed) == frozenset({"balance_sheet"})
+
+
+def test_each_collected_document_has_the_latest_year_its_facts_state() -> None:
+    def fact(field: str, value: str, source_type: str = "third_party") -> FactView:
+        return FactView("f", field, "proposed", value, "q", False, source_type)
+
+    facts = [
+        fact("revenue", "EUR 77,549,510, 2020 (entity)"),
+        fact("net_income", "EUR 711,075, 2019"),
+        fact("equity", "EUR 5 m (year not stated)"),
+        fact("total_assets", "EUR 9 m, 2024", "supplier_claim"),  # not a filed statement
+    ]
+
+    assert collected_periods(facts, 2025) == {"income_statement": 2020}

@@ -604,7 +604,7 @@ def test_an_outage_pauses_the_run_and_a_resume_continues_without_duplicates(
     assert paused.counts_against_quota is False
     stored = facts_of(engine, run_id)
     assert sorted(stored) == sorted(
-        ["legal_form", "founding_year", "employee_count", "management_team"]
+        ["legal_form", "founding_year", "registration_year", "employee_count", "management_team"]
     )
     calls_before = len(adapter.asked)
 

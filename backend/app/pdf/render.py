@@ -129,6 +129,9 @@ def _fact_block(
         group_label=strings["group_level"].format(name=fact.group_level)
         if fact.group_level
         else "",
+        source_dated=strings["source_dated"].format(year=fact.source_year)
+        if fact.source_year
+        else "",
         source_type=strings["source_type"].get(fact.source_type or "", ""),
         source_line=(
             strings["found_in"].format(
@@ -204,10 +207,14 @@ def _statement(
     }
 
 
-def _financial(guidance: Any, strings: dict[str, Any]) -> dict[str, Any] | None:
+def _financial(
+    guidance: Any, statements: list[dict[str, Any]], strings: dict[str, Any]
+) -> dict[str, Any] | None:
+    """The guidance block. It replaces the rules' own statement, whose provenance it carries."""
     if guidance is None:
         return None
     return {
+        "provenance": [s["provenance"] for s in statements if s["rules"]],
         "example": guidance.example_table,
         "configured": guidance.configured,
         "message": guidance.message,
@@ -284,7 +291,13 @@ def build_context(card: CardInput) -> dict[str, Any]:
     statements = [_statement(i, fact_labels, strings, lang) for i in assessment.items]
     groups = {
         "swot": [s for s in statements if s["kind"] in SWOT_KINDS],
-        "gaps": [s for s in statements if s["kind"] == "evidence_gap"],
+        # The rules' statement has the text of the guidance block: printed once, there.
+        "gaps": [
+            s
+            for s in statements
+            if s["kind"] == "evidence_gap"
+            and not (s["rules"] and assessment.financial_guidance is not None)
+        ],
         "fit": [s for s in statements if s["kind"] == "fit"],
         "reco": [s for s in statements if s["kind"] in RECOMMENDATION_KINDS],
     }
@@ -436,7 +449,7 @@ def build_context(card: CardInput) -> dict[str, Any]:
         "groups": groups,
         "first_evaluation": FIRST_EVALUATION[lang],
         "context_changed": context_changed,
-        "financial": _financial(assessment.financial_guidance, strings),
+        "financial": _financial(assessment.financial_guidance, statements, strings),
         "fit_criteria": fit_criteria,
         "buyer_context": buyer_context,
         "buyer_inputs": buyer_inputs,

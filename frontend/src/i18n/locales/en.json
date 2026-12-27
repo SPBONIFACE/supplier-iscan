@@ -454,6 +454,7 @@
     },
     "redactedExtract": "Redacted extract",
     "groupLevel": "Group level: {{name}}",
+    "sourceDated": "Source dated {{year}}",
     "groupTag": "Group",
     "redacted": "redacted",
     "foundIn": "Found in <cite>{{source}}</cite> on {{date}}",

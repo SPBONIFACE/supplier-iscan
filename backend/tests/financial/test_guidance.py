@@ -20,6 +20,7 @@ from app.financial.guidance import (
     access_status,
     build_guidance,
     financial_year,
+    stated_year,
 )
 from app.financial.table import EXAMPLE_FILE, load_country_table
 from app.main import create_app, load_countries
@@ -334,3 +335,44 @@ def test_the_guidance_is_the_documented_json_and_the_year_is_the_last_one_over()
         "message",
     }
     assert json.dumps(payload)
+
+
+# --- the year of what was collected ------------------------------------------------------------
+
+
+def test_older_figures_are_named_with_their_own_year_and_a_recent_period_is_missing() -> None:
+    found = guidance(
+        "XX",
+        collected=frozenset({"income_statement"}),
+        periods={"income_statement": 2020},
+        latest_period=2020,
+    )
+
+    assert "Collected: income statement (financial year 2020)." in found.message
+    assert "more_recent_period" in found.missing_evidence
+    assert "a more recent period" in found.gap_evidence
+
+
+def test_figures_without_a_year_are_not_given_one() -> None:
+    found = guidance("XX", collected=frozenset({"income_statement"}))
+
+    assert "Collected: income statement (year not stated)." in found.message
+    assert "more_recent_period" not in found.missing_evidence
+
+
+@pytest.mark.parametrize(
+    ("value", "year"),
+    [
+        ("EUR 77,549,510, 2020 (entity)", 2020),
+        ("136,6 M EUR, 2023 ; 120 M EUR, 2022", 2023),
+        ("EUR 1.2 bn, FY2024", 2024),
+        ("EUR 1.2 bn, 2023/24", 2023),
+        ("EUR 2,020 m", None),
+        ("EUR 12,020,000", None),
+        ("EUR 3 bn expected in 2027", None),  # not a year that is over
+        ("EUR 1.2 bn (year not stated)", None),
+        (None, None),
+    ],
+)
+def test_the_stated_year_is_never_read_from_an_amount(value: str | None, year: int | None) -> None:
+    assert stated_year(value, 2025) == year

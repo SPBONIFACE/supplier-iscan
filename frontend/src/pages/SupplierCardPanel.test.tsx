@@ -122,6 +122,7 @@ const fact = (fieldId: string, section: string, changes: Partial<Fact> = {}): Fa
   publisher: "corvane-precision.example",
   author: null,
   fetched_at: "2026-10-26T10:05:00Z",
+  source_year: null,
   verification_url: null,
   original_value: null,
   version: 1,
@@ -152,6 +153,7 @@ const facts = (): Fact[] => [
     quote_redacted: true,
     source_type: "third_party",
     group_level: null,
+    source_year: 2024,
     publisher: "Le Journal de l'Industrie Rhône",
     source_url: "https://lji-rhone.example/2026/03/effectif",
     author: "[…]",
@@ -225,6 +227,8 @@ describe("supplier card, content", () => {
     expect(within(row("Legal form")).getByText("Approved")).toBeTruthy();
     const employees = row("Number of employees");
     expect(within(employees).getByText("Third-party source")).toBeTruthy();
+    expect(within(employees).getByText("Source dated 2024")).toBeTruthy();
+    expect(within(row("Legal form")).queryByText(/Source dated/)).toBeNull();
     expect(within(employees).getByText("Redacted extract")).toBeTruthy();
     await act(async () => {});
     await expectNoSeriousIssues(view.container);

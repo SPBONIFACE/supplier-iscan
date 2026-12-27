@@ -438,3 +438,43 @@ def test_a_list_field_stays_requested_until_it_is_full(engine: Engine) -> None:
 
     plants_asked = [a.source_id for a in adapter.asked if PLANTS in a.fields]
     assert len(plants_asked) == 2  # still asked of the second source after one entry
+
+
+# --- values that only count the sites ----------------------------------------------------------
+
+
+def merged(*values: str) -> list[str]:
+    entries: list[str] = []
+    for value in values:
+        add_entry(entries, value, str)
+    return entries
+
+
+def test_the_same_total_is_one_entry_and_the_one_with_the_countries_stays() -> None:
+    assert merged(
+        "31 production sites, with local sales teams in more than 100 countries",
+        "31 production sites in 26 countries",
+        "31 production sites in 26 countries worldwide",
+        "26 production plants, serving customers in over 100 countries",
+        "24 factories in 21 countries worldwide",
+    ) == [
+        "31 production sites in 26 countries",
+        "26 production plants, serving customers in over 100 countries",
+        "24 factories in 21 countries worldwide",
+    ]
+    assert merged("31 sites de production dans 26 pays", "31 usines") == [
+        "31 sites de production dans 26 pays"
+    ]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ("31 plants in 26 countries", "31 plants in 25 countries"),  # they disagree
+        ("over 30 plants", "30 plants"),
+        ("3 plants in Lyon", "3 plants in Newnan"),  # places, not totals
+        ("31 plants", "Newnan, Georgia (USA)"),
+    ],
+)
+def test_values_that_differ_stay_separate_entries(values: tuple[str, str]) -> None:
+    assert merged(*values) == list(values)

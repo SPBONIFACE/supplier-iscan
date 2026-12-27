@@ -55,6 +55,11 @@ REFUSED_KINDS = ("bot_check", "blocked_by_robots", "crawl_rules_unreadable")
 CLOSING_STATUSES = ("blocked", "excluded", "not_crawled")
 
 
+# GLEIF is read through its interface before the crawl (`app.collection.gleif_source`). An address
+# on these hosts is raw data or a page drawn by a script: there is nothing to read.
+GLEIF_HOSTS = ("api.gleif.org", "search.gleif.org")
+
+
 class RetrievedAddresses(list[str]):
     """The merged addresses of a retrieval step made of several requests. `failures` are the
     requests that failed (each recorded like a failed retrieval, the others still ran);
@@ -521,6 +526,9 @@ class Collector:
                     self._skip(url, "refused")
                     continue
                 if self._never_contacted(url, log=False) or self._is_closed(url):
+                    self._skip(url)
+                    continue
+                if host_matches(_host(url), GLEIF_HOSTS):  # read directly, no failure to log
                     self._skip(url)
                     continue
                 usable.append(url)

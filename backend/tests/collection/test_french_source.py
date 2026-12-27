@@ -105,7 +105,7 @@ def test_the_source_text_has_the_labelled_lines_and_the_credit() -> None:
         f"SIREN : {SIREN}",
         "État administratif : entreprise en activité",
         "Forme juridique : SAS, société par actions simplifiée",
-        "Date de création : 1976-01-01",
+        "Date de création de ACME FRANCE (France) : 1976-01-01",
         "Adresse du siège social : 1 RUE DE LA PAIX 75002 PARIS",
         "Effectif salarié de ACME FRANCE en 2024 : 200 à 249 salariés",
         "Établissements ouverts de ACME FRANCE en France : 3",
@@ -149,7 +149,7 @@ def test_missing_or_hidden_parts_leave_their_lines_out() -> None:
         "Raison sociale : ACME FRANCE",
         f"SIREN : {SIREN}",
         "État administratif : entreprise cessée depuis le 2025-06-30",
-        "Date de création : 1976-01-01",
+        "Date de création de ACME FRANCE (France) : 1976-01-01",
         "Source : Annuaire des Entreprises (INSEE, INPI), Licence Ouverte 2.0",
     ]
 
