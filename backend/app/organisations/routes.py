@@ -27,6 +27,7 @@ from app.errors import InvalidField, not_found, parse_resource_id
 from app.invitations import service as invitations
 from app.invitations.routes import (
     INVITATION_REFUSALS,
+    NO_NUL,
     NO_STORE,
     CreatedInvitationOut,
     created_invitation_out,
@@ -61,14 +62,20 @@ class OrganisationCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=NO_NUL),
+    ]
     seat_limit: Limit = None
     profile_quota: Limit = None
     access_period_days: Annotated[
         int | None, Field(strict=True, ge=1, le=MAX_ACCESS_PERIOD_DAYS)
     ] = None
     invitation_email: (
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=320, pattern=NO_NUL),
+        ]
         | None
     ) = None
 

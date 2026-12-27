@@ -1,7 +1,9 @@
 """The administrator console, organisations (#48, part 1): creation with a first invitation, the
 overview, the detail, the invitation refusals, and no supplier content anywhere in it."""
 
+import io
 import uuid
+import zipfile
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -17,7 +19,6 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db import utc_now
 from app.models import (
-    Acceptance,
     AssessmentItem,
     BuyerInput,
     DataDeletionRequest,
@@ -31,6 +32,11 @@ from app.models import (
     Source,
     SupplierIdentity,
     User,
+)
+from tests.activation.support import (
+    activate,
+    organisation_member,
+    publish_organisation_documents,
 )
 from tests.admin_support import assert_requires_administrator, sign_in
 from tests.auth_support import send_with_session
@@ -165,6 +171,39 @@ def test_two_creations_of_one_name_at_once_leave_one(admin: TestClient, engine: 
         answers = list(pool.map(lambda _: admin.post(LIST, json={"name": "Twice"}), range(4)))
 
     assert sorted(answer.status_code for answer in answers) == [201, 422, 422, 422]
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ({"name": "North\x00wind"}, "name"),
+        ({"name": "Northwind", "invitation_email": "a\x00@example.test"}, "invitation_email"),
+    ],
+)
+def test_a_nul_character_is_refused_on_its_field(
+    admin: TestClient, engine: Engine, body: dict[str, str], field: str
+) -> None:
+    before = count(engine, Organisation)
+
+    response = admin.post(LIST, json=body)
+
+    assert response.status_code == 422, response.text
+    assert [error["field"] for error in response.json()["errors"]] == [field]
+    assert_matches_contract(response, LIST, "post")
+    assert (count(engine, Organisation), count(engine, Invitation)) == (before, 0)
+
+
+def test_a_nul_character_in_an_invitation_email_is_refused(
+    admin: TestClient, engine: Engine
+) -> None:
+    organisation_id = create_organisation(engine)
+
+    response = invite(admin, organisation_id, "a\x00@example.test")
+
+    assert response.status_code == 422, response.text
+    assert [error["field"] for error in response.json()["errors"]] == ["email"]
+    assert_matches_contract(response, INVITATIONS, "post")
+    assert count(engine, Invitation) == 0
 
 
 # --- invitation refusals ----------------------------------------------------------------------
@@ -460,24 +499,18 @@ def fill_with_sentinel(engine: Engine, organisation_id: uuid.UUID, user_id: uuid
 def test_no_console_answer_holds_supplier_content_or_a_hash(
     hosted: TestClient, engine: Engine
 ) -> None:
-    organisation_id = create_organisation(engine, access_ends_at=utc_now() + timedelta(days=2))
-    member = create_user(engine, organisation_id=organisation_id)
+    # A real activation, so that the accepted package is built.
+    documents = publish_organisation_documents(hosted, engine)
+    member, token = organisation_member(engine)
+    assert activate(hosted, token, documents).status_code == 201
+    organisation_id = member.organisation_id
     pending = create_invitation(engine, organisation_id)
     fill_with_sentinel(engine, organisation_id, member.id)
-    with Session(engine) as db:
-        db.add(
-            Acceptance(
-                organisation_id=organisation_id,
-                user_id=member.id,
-                kind="organisation",
-                document_version_ids=[uuid.uuid4()],
-                language="en",
-            )
-        )
-        db.commit()
+    sign_in(hosted, engine, role="admin")
     base = f"{LIST}/{organisation_id}"
     later = (datetime.now(UTC) + timedelta(days=30)).isoformat()
 
+    package = hosted.get(f"{base}/acceptance-package")
     answers = [
         hosted.get(LIST),
         hosted.get(base),
@@ -490,11 +523,18 @@ def test_no_console_answer_holds_supplier_content_or_a_hash(
     ]
 
     assert [a.status_code for a in answers] == [200, 200, 201, 201, 409, 204, 200, 200]
+    assert package.status_code == 200, package.text
     with Session(engine) as db:
         secrets = [
             *db.scalars(select(User.password_hash)),
             *db.scalars(select(Invitation.token_hash)),
         ]
-    for answer in answers:
-        assert SENTINEL.lower() not in answer.text.lower(), answer.request.url
-        assert not any(secret in answer.text for secret in secrets), answer.request.url
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        files = {name: archive.read(name).decode("utf-8", "replace") for name in archive.namelist()}
+    assert "acceptance.json" in files
+    assert len(files) == 3
+    texts = [(str(answer.request.url), answer.text) for answer in answers]
+    texts += [(name, f"{name} {content}") for name, content in files.items()]
+    for where, content in texts:
+        assert SENTINEL.lower() not in content.lower(), where
+        assert not any(secret in content for secret in secrets), where

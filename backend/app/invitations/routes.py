@@ -51,6 +51,8 @@ admin_router = APIRouter(
     prefix="/admin", tags=["admin"], dependencies=[Depends(require_administrator)]
 )
 NO_STORE = {"Cache-Control": "no-store"}
+# PostgreSQL text holds no NUL character: refused as a 422 on the field, not a failed insert.
+NO_NUL = r"^[^\x00]*$"
 
 
 class NoStoreRoute(APIRoute):
@@ -88,7 +90,10 @@ class InvitationCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=320)]
+    email: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=3, max_length=320, pattern=NO_NUL),
+    ]
 
 
 class CreatedInvitationOut(BaseModel):
