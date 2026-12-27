@@ -7,12 +7,12 @@ generated, and the password is never logged.
 
 import logging
 
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Connection, Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.auth.passwords import hash_password, normalise_email
 from app.config import ADMIN_EMAIL, ADMIN_PASSWORD, ConfigurationError, Settings
-from app.migrate import upgrade_to_head
+from app.migrate import code_head, unknown_revisions, upgrade_to_head
 from app.models import Organisation, User
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,26 @@ def ensure_local_administrator(db: Session, settings: Settings) -> bool:
     return True
 
 
+def _apply_migrations(connection: Connection) -> None:
+    """Upgrade to this version's head, unless a newer version has already migrated the database.
+
+    That happens after a rollback, or when an old instance starts between the migration job and
+    the new version. This version then works only if the newer migrations are additive (owner guide,
+    step 16). Any other migration failure stops startup; the deployment job
+    (`python -m app.migrate`) has no exception.
+    """
+    unknown = unknown_revisions(connection)
+    if unknown:
+        logger.warning(
+            "Migrations skipped: the database is at revision %s, which this version does not "
+            "contain (its latest is %s)",
+            ", ".join(unknown),
+            code_head(),
+        )
+        return
+    upgrade_to_head(connection)
+
+
 def prepare_database(engine: Engine, settings: Settings) -> None:
     """Startup: apply the migrations, then create the local administrator if needed."""
     with engine.connect() as connection:
@@ -71,7 +91,7 @@ def prepare_database(engine: Engine, settings: Settings) -> None:
             # A migration may run long (an index build, a backfill): no statement timeout for it,
             # whatever DATABASE_STATEMENT_TIMEOUT_SECONDS says for requests.
             connection.execute(text("SET statement_timeout = 0"))
-            upgrade_to_head(connection)
+            _apply_migrations(connection)
             connection.commit()
             with Session(engine, expire_on_commit=False) as db:
                 ensure_local_administrator(db, settings)

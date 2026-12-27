@@ -299,9 +299,27 @@ gcloud run revisions list --service=iscan-api-prod --region="$REGION" --limit=5
 gcloud run services update-traffic iscan-api-prod --region="$REGION" --to-revisions=REVISION-NAME=100
 ```
 
-Do the same for `iscan-web-prod`. *Database changes are not undone* by a rollback: migrations only move forward,
-and the previous version must still work with the new tables; if it cannot, ask the maintainers for a fix instead
-of rolling back. To stop everything at once: `gcloud run services update iscan-api-prod --region="$REGION" --max-instances=0`
+Do the same for `iscan-web-prod`. Roll back this way only: running an old deployment again in GitHub stops at its
+migration step when the database is newer than that version.
+
+*Database changes are not undone* by a rollback: migrations only move forward. The previous version starts on the
+newer database, skips the migrations it does not know and writes one warning in the logs ("Migrations skipped").
+Two limits:
+
+- **Versions built before this was added (27 December 2026) cannot do it.** They do not start if a newer version has
+  changed the database since. If the previous version is one of them and the deployment you want to undo contained
+  a database change, do not roll back: ask the maintainers for a fix. Unsure? Ask them first.
+- **Only additive changes are safe** (a new table, a new optional column). If a migration removed, renamed or tightened
+  something the previous version uses, that version starts but some pages can fail, even if the health check is
+  green. In that case, do not roll back: ask the maintainers for a corrected new version, and use the stop command
+  below if the fault does harm in the meantime. Unsure whether a change is additive? Ask before rolling back.
+
+If you have already rolled back and the application does not answer, send users back to the newest version:
+`gcloud run services update-traffic iscan-api-prod --region="$REGION" --to-latest` (and the same for the web service).
+
+The worker job is not rolled back by these commands: it stays on the newest version, which matches the database.
+
+To stop everything at once: `gcloud run services update iscan-api-prod --region="$REGION" --max-instances=0`
 (and the same for the web service); undo by setting it back to `3`.
 
 ### 17. Costs, the worker, and alerts

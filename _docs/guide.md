@@ -199,7 +199,8 @@ the worker and telemetry is in [`_docs/operations/cloud-run-sizing.md`](../_docs
   its health check passes.
 - **Production**: manual (`.github/workflows/promote-prod.yml`), behind the GitHub environment `production` with a
   required reviewer. It deploys the exact image digests running in dev, with the same migration and health gates.
-  Rollback: send traffic back to the previous revision (guide, step 16).
+  Rollback: send traffic back to the previous revision (guide, step 16). An API that starts on a database migrated by
+  a newer version skips the migrations and logs a warning; the migration job fails instead.
 - **Until Google Cloud is set up** (repository variables `GCP_PROJECT_ID`, `GCP_REGION`,
   `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`) the deployment workflows print a notice and skip;
   CI stays green.
