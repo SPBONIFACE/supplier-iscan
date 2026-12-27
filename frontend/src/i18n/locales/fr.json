@@ -18,7 +18,8 @@
     "switchTo": "Passer la langue en {{language}}",
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…",
-    "signedInAs": "Connecté en tant que {{email}}"
+    "signedInAs": "Connecté en tant que {{email}}",
+    "organisations": "Organisations"
   },
   "login": {
     "title": "Connexion",
@@ -193,15 +194,12 @@
       }
     }
   },
-  "placeholder": {
-    "admin": "L'espace administrateur apparaîtra ici."
-  },
+  "placeholder": {},
   "titles": {
     "newProfile": "Nouveau profil",
     "run": "Progression de la collecte",
     "card": "Fiche fournisseur",
-    "compare": "Comparaison",
-    "admin": "Administration"
+    "compare": "Comparaison"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -945,5 +943,168 @@
     "open": "Ouvrir l’espace de travail",
     "opening": "Ouverture…",
     "openFailed": "Erreur : l’espace de travail n’a pas pu être ouvert car le service n’est pas disponible pour le moment. Votre acceptation est enregistrée."
+  },
+  "adminConsole": {
+    "eyebrow": "Administration",
+    "loadError": "Erreur : la page n’a pas pu être chargée. Réessayez ; si le problème persiste, vérifiez que le service fonctionne.",
+    "crumb": "Organisations",
+    "unlimited": "illimité",
+    "of": "{{used}} sur {{limit}}",
+    "status": {
+      "pending_activation": "Activation en attente",
+      "access_ended": "Accès terminé",
+      "acceptance_renewal_required": "Renouvellement requis",
+      "active": "Active"
+    },
+    "fromActivation": "Dès l’activation",
+    "noEndDate": "Sans date de fin",
+    "errorsNote": "Erreurs : exécutions en échec des 7 derniers jours et exécutions actuellement en pause.",
+    "errorCount_one": "{{count}} erreur",
+    "errorCount_other": "{{count}} erreurs",
+    "overview": {
+      "title": "Organisations",
+      "intro": "Membres, utilisation, accès et coût par organisation. Jamais de noms de fournisseurs ni de contenu de profil.",
+      "create": "Créer une organisation",
+      "summary": "Ce mois-ci",
+      "spend": "Dépense LLM, {{month}}",
+      "spendOf": "{{spend}} sur {{cap}}",
+      "noCap": "{{spend}} · sans plafond",
+      "runs": "Exécutions de profil, {{month}}",
+      "insufficient_one": "{{runs}} · {{count}} sources insuffisantes, non décomptée",
+      "insufficient_other": "{{runs}} · {{count}} sources insuffisantes, non décomptées",
+      "errors": "Erreurs, 7 derniers jours",
+      "organisations": "Organisations",
+      "pending_one": "{{total}} · {{count}} activation en attente",
+      "pending_other": "{{total}} · {{count}} activations en attente",
+      "all": "Toutes les organisations",
+      "emptyTitle": "Aucune organisation pour le moment",
+      "emptyBody": "Créez une organisation et sa première invitation. La personne invitée accepte les conditions au nom de l’organisation.",
+      "columns": {
+        "name": "Organisation",
+        "status": "Statut",
+        "members": "Membres",
+        "profiles": "Profils utilisés",
+        "ends": "Fin d’accès",
+        "cost": "Coût LLM, {{month}}",
+        "errors": "Erreurs, 7 j"
+      }
+    },
+    "detail": {
+      "activated": "Activée le {{date}} · entité juridique {{entity}}",
+      "download": "Télécharger le dossier accepté",
+      "downloading": "Préparation du dossier…",
+      "afterActivation": "Disponible après l’activation",
+      "downloadError": "Erreur : le dossier n’a pas pu être téléchargé. Réessayez dans quelques minutes.",
+      "createInvitation": "Créer une invitation",
+      "members": "Membres",
+      "profiles": "Profils utilisés",
+      "ends": "Fin d’accès",
+      "extend": "Prolonger…",
+      "cost": "Coût LLM",
+      "costValue": "{{month}} en {{monthName}} · {{total}} au total",
+      "errors": "Erreurs, 7 j",
+      "data": "Demandes sur les données",
+      "noData": "Aucune",
+      "dataStatus": {
+        "pending": "Suppression demandée le {{date}}, en cours",
+        "completed": "Suppression terminée le {{date}}",
+        "failed": "Suppression demandée le {{date}}, échouée"
+      },
+      "extended": "Accès prolongé jusqu’au {{date}}.",
+      "invitations": "Invitations",
+      "invitationsNote": "Liens à usage unique ; expiration selon le délai configuré",
+      "noInvitations": "Aucune invitation pour le moment.",
+      "noMembers": "Aucun membre pour le moment.",
+      "email": "Adresse e-mail",
+      "invitationStatus": "Statut",
+      "created": "Créée le",
+      "expires": "Expire le",
+      "actions": "Actions",
+      "statuses": {
+        "pending": "En attente",
+        "used": "Utilisée",
+        "revoked": "Révoquée",
+        "expired": "Expirée"
+      },
+      "revoke": "Révoquer…",
+      "revokeFor": " l’invitation de {{email}}",
+      "role": "Rôle",
+      "lastSignIn": "Dernière connexion",
+      "never": "Jamais",
+      "representative": "Représentant · conditions acceptées le {{date}}",
+      "member": "Membre",
+      "administrator": "Administrateur"
+    },
+    "revoke": {
+      "title": "Révoquer cette invitation ?",
+      "body": "Le lien envoyé à {{email}} cesse aussitôt de fonctionner. Cette action est définitive ; créez une nouvelle invitation si nécessaire.",
+      "cancel": "Annuler",
+      "confirm": "Révoquer l’invitation",
+      "busy": "Révocation…",
+      "done": "Invitation révoquée",
+      "used": "Cette invitation vient d’être utilisée : elle ne peut plus être révoquée.",
+      "error": "Erreur : l’invitation n’a pas pu être révoquée. Réessayez."
+    },
+    "create": {
+      "title": "Créer une organisation",
+      "intro": "Crée l’organisation et une première invitation à usage unique pour la personne qui acceptera les conditions en son nom.",
+      "name": "Nom de l’organisation",
+      "email": "Adresse e-mail de la personne qui acceptera les conditions",
+      "seats": "Nombre de sièges maximal",
+      "quota": "Quota de profils",
+      "period": "Durée d’accès en jours",
+      "emptyUnlimited": "Vide : illimité.",
+      "periodHelp": "Comptée à partir de l’activation. Vide : illimitée.",
+      "cancel": "Annuler",
+      "submit": "Créer et obtenir le lien d’invitation",
+      "submitting": "Création…",
+      "summary_one": "Erreur : {{count}} champ à corriger.",
+      "summary_other": "Erreur : {{count}} champs à corriger.",
+      "nameRequired": "Erreur : saisissez le nom de l’organisation.",
+      "nameTaken": "Erreur : une organisation porte déjà ce nom.",
+      "limit": "Erreur : saisissez un nombre entier égal ou supérieur à 1, ou laissez le champ vide.",
+      "periodLimit": "Erreur : saisissez un nombre entier de 1 à 36500, ou laissez le champ vide.",
+      "failed": "Erreur : l’organisation n’a pas pu être créée. Réessayez."
+    },
+    "invite": {
+      "title": "Créer une invitation",
+      "email": "Adresse e-mail",
+      "note": "Note : {{seats}} sièges utilisés, {{pending}}.",
+      "pendingCount_one": "{{count}} invitation en attente",
+      "pendingCount_other": "{{count}} invitations en attente",
+      "cancel": "Annuler",
+      "submit": "Créer le lien d’invitation",
+      "submitting": "Création…",
+      "emailRequired": "Erreur : saisissez une adresse e-mail.",
+      "emailInvalid": "Erreur : saisissez une adresse e-mail complète, par exemple nom@example.org.",
+      "email_has_account": "Erreur : un compte existe déjà pour cette adresse e-mail.",
+      "invitation_pending": "Erreur : une invitation pour cette adresse est encore en attente.",
+      "seat_limit_reached": "Erreur : le nombre de sièges maximal est atteint.",
+      "failed": "Erreur : l’invitation n’a pas pu être créée. Réessayez."
+    },
+    "link": {
+      "title": "Lien d’invitation",
+      "created": "Invitation créée pour {{email}}.",
+      "once": "Copiez le lien maintenant. Il n’est affiché qu’une fois : seule son empreinte est conservée. Il fonctionne une seule fois et expire le {{date}}.",
+      "label": "Lien d’invitation",
+      "copy": "Copier le lien",
+      "copied": "Copié",
+      "byHand": "Le lien n’a pas pu être copié. Il est sélectionné : copiez-le à la main.",
+      "done": "Terminé, retour à l’organisation"
+    },
+    "extend": {
+      "title": "Prolonger l’accès",
+      "current": "Fin d’accès actuelle : {{date}}.",
+      "label": "Nouvelle fin d’accès",
+      "help": "Les membres peuvent lancer des profils jusqu’à la fin de ce jour (UTC).",
+      "cancel": "Annuler",
+      "submit": "Prolonger l’accès",
+      "submitting": "Prolongation…",
+      "required": "Erreur : choisissez une date.",
+      "afterEnd": "Erreur : choisissez une date postérieure à la fin d’accès actuelle ({{date}}).",
+      "past": "Erreur : choisissez une date future.",
+      "failed": "Erreur : l’accès n’a pas pu être prolongé. Réessayez.",
+      "noEnd": "Cette organisation n’a pas de fin d’accès à prolonger."
+    }
   }
 }

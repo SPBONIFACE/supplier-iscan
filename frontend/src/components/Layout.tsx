@@ -43,6 +43,8 @@ export function Layout() {
   const { pathname } = useLocation();
   const gated = signedIn && !user && pathname === ORGANISATION_PATH ? signedIn : null;
   const shown = user ?? gated;
+  // The administrator area (#48) has its own navigation; only screens that exist are listed.
+  const inAdmin = user?.role === "admin" && /^\/admin(\/|$)/.test(pathname);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
 
@@ -64,19 +66,27 @@ export function Layout() {
         <div className="in">
           <Link className="brand" to="/">
             {t("app.name")}
+            {inAdmin ? <span className="area">{t("nav.admin")}</span> : null}
           </Link>
           {user || gated ? (
             <nav aria-label={t("nav.main")}>
               <ul className="nav">
+                {inAdmin ? (
+                  <li>
+                    <NavLink to="/admin">{t("nav.organisations")}</NavLink>
+                  </li>
+                ) : null}
                 {user ? (
                   <li>
                     <NavLink to="/workspace">{t("nav.profiles")}</NavLink>
                   </li>
                 ) : null}
-                <li>
-                  <NavLink to={ORGANISATION_PATH}>{t("nav.organisation")}</NavLink>
-                </li>
-                {user?.role === "admin" ? (
+                {inAdmin ? null : (
+                  <li>
+                    <NavLink to={ORGANISATION_PATH}>{t("nav.organisation")}</NavLink>
+                  </li>
+                )}
+                {user?.role === "admin" && !inAdmin ? (
                   <li>
                     <NavLink to="/admin">{t("nav.admin")}</NavLink>
                   </li>
