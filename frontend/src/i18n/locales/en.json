@@ -1064,7 +1064,8 @@
       "nameTaken": "Error: an organisation with this name already exists.",
       "limit": "Error: enter a whole number of 1 or more, or leave the field empty.",
       "periodLimit": "Error: enter a whole number from 1 to 36500, or leave the field empty.",
-      "failed": "Error: the organisation could not be created. Try again."
+      "failed": "Error: the organisation could not be created. Try again.",
+      "nameInvalid": "Error: the name contains a character that is not allowed."
     },
     "invite": {
       "title": "Create invitation",

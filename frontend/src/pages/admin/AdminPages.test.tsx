@@ -1,6 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { BrowserRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App";
+import { AuthProvider } from "../../auth/AuthContext";
 import { setLanguage } from "../../i18n";
 import type { AdminOrganisation, AdminOrganisationDetail } from "../../lib/api";
 import { admin, expectNoCriticalIssues, fail, member, ok, renderApp } from "../../test/utils";
@@ -559,5 +562,149 @@ describe("extend access", () => {
     renderApp(`/admin/organisations/${ID}/extend`);
     await choose(user, "2099-04-30");
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("(Jun 30, 2099)"));
+  });
+});
+
+describe("narrow screens", () => {
+  // What only a browser can show: the stacked layout, and that no hidden control takes the focus.
+  const labels = (table: HTMLElement) =>
+    [...(table.querySelector("tbody tr")?.querySelectorAll("td") ?? [])].map((cell) =>
+      cell.getAttribute("data-label"),
+    );
+
+  it("labels every cell of the overview with its column", async () => {
+    renderApp("/admin");
+    const table = await screen.findByRole("table");
+    const headers = [...table.querySelectorAll(".sort-label")].map((one) => one.textContent);
+    expect(headers).toHaveLength(7);
+    expect(labels(table)).toEqual(headers);
+  });
+
+  it("labels every cell of the detail tables", async () => {
+    renderApp(`/admin/organisations/${ID}`);
+    await heading("Northwind Procurement");
+    const [invitations, members] = screen.getAllByRole("table") as HTMLElement[];
+    expect(labels(invitations as HTMLElement)).toEqual([
+      "Email",
+      "Status",
+      "Created",
+      "Expires",
+      "Actions",
+    ]);
+    expect(labels(members as HTMLElement)).toEqual(["Email", "Role", "Last sign-in"]);
+  });
+});
+
+describe("a NUL character", () => {
+  const NUL = String.fromCharCode(0);
+
+  it("is refused in the name and the email with a message on each", async () => {
+    const user = userEvent.setup();
+    renderApp("/admin/organisations/new");
+    await user.type(await screen.findByLabelText("Organisation name"), `North${NUL}wind`);
+    await user.type(
+      screen.getByLabelText("Email of the person who will accept the terms"),
+      `a${NUL}@example.test`,
+    );
+    await user.click(screen.getByRole("button", { name: "Create and get the invitation link" }));
+    expect(screen.getByText(/name contains a character that is not allowed/)).toBeTruthy();
+    expect(screen.getByText(/enter a full email address/)).toBeTruthy();
+    expect(mocks.createOrganisation).not.toHaveBeenCalled();
+  });
+
+  it("is refused in an invitation email", async () => {
+    const user = userEvent.setup();
+    renderApp(`/admin/organisations/${ID}/invite`);
+    await user.type(await screen.findByLabelText("Email"), `a${NUL}@example.test`);
+    await user.click(screen.getByRole("button", { name: "Create invitation link" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("full email address");
+    expect(mocks.createInvitation).not.toHaveBeenCalled();
+  });
+});
+
+describe("after an extension", () => {
+  // The browser's own history, so that a second render reads what a reload would.
+  const open = () =>
+    render(
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </BrowserRouter>,
+    );
+
+  it("says the new date once, not again after a reload", async () => {
+    mocks.extendOrganisationAccess.mockResolvedValue(ok(organisation()));
+    window.history.pushState(null, "", `/admin/organisations/${ID}/extend`);
+    const user = userEvent.setup();
+    const first = open();
+    await user.type(await screen.findByLabelText("New end of access"), "2099-04-30");
+    await user.click(screen.getByRole("button", { name: "Extend access" }));
+    const status = await screen.findByText("Access extended to Apr 30, 2099.");
+    expect(status.closest('[role="status"]')).toBe(document.activeElement);
+    await waitFor(() => expect(window.history.state?.usr).toBeFalsy());
+    expect(screen.getByText("Access extended to Apr 30, 2099.")).toBeTruthy();
+    first.unmount();
+
+    open();
+    await heading("Northwind Procurement");
+    expect(screen.queryByText(/Access extended to/)).toBeNull();
+    window.history.pushState(null, "", "/");
+  });
+});
+
+describe("in French, with their error states", () => {
+  beforeEach(async () => {
+    await setLanguage("fr");
+  });
+
+  it("shows the detail and its download error", async () => {
+    mocks.downloadAcceptancePackage.mockResolvedValue(fail("unavailable", 503));
+    const user = userEvent.setup();
+    const view = renderApp(`/admin/organisations/${ID}`);
+    await heading("Northwind Procurement");
+    expect(screen.getByText(/Activée le 02\/09\/2026/)).toBeTruthy();
+    expect(screen.getByText(/38,20\s€/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Télécharger le dossier accepté" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Erreur : le dossier");
+    await expectNoCriticalIssues(view.container);
+  });
+
+  it("shows the detail's load error", async () => {
+    mocks.getAdminOrganisation.mockResolvedValue(fail("unavailable", 503));
+    const view = renderApp(`/admin/organisations/${ID}`);
+    expect((await screen.findByRole("alert")).textContent).toContain("Erreur : la page");
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
+    await expectNoCriticalIssues(view.container);
+  });
+
+  it("shows the create form's errors", async () => {
+    const user = userEvent.setup();
+    const view = renderApp("/admin/organisations/new");
+    await heading("Créer une organisation");
+    await user.click(screen.getByRole("button", { name: "Créer et obtenir le lien d’invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("2 champs à corriger");
+    expect(screen.getByText("Erreur : saisissez le nom de l’organisation.")).toBeTruthy();
+    await expectNoCriticalIssues(view.container);
+  });
+
+  it("shows the invitation form's error", async () => {
+    const user = userEvent.setup();
+    const view = renderApp(`/admin/organisations/${ID}/invite`);
+    await heading("Créer une invitation");
+    await user.click(screen.getByRole("button", { name: "Créer le lien d’invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Erreur : saisissez une adresse e-mail.",
+    );
+    await expectNoCriticalIssues(view.container);
+  });
+
+  it("shows the extension form's error", async () => {
+    const user = userEvent.setup();
+    const view = renderApp(`/admin/organisations/${ID}/extend`);
+    await heading("Prolonger l’accès");
+    await user.click(screen.getByRole("button", { name: "Prolonger l’accès" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Erreur : choisissez une date.");
+    await expectNoCriticalIssues(view.container);
   });
 });

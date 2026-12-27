@@ -7,7 +7,7 @@ import { Button, FormField } from "../../components/ui";
 import { api, type CreatedInvitation } from "../../lib/api";
 import { useTitle } from "../../lib/useTitle";
 import { InvitationLink } from "./InvitationLink";
-import { Crumb, EMAIL_PATTERN, organisationPath } from "./shared";
+import { Crumb, EMAIL_PATTERN, hasNul, organisationPath } from "./shared";
 
 const FIELDS = ["name", "email", "seats", "quota", "period"] as const;
 type Field = (typeof FIELDS)[number];
@@ -63,9 +63,11 @@ export function CreateOrganisationPage() {
   const check = (): Errors => {
     const found: Errors = {};
     if (!values.name.trim()) found.name = t("adminConsole.create.nameRequired");
+    else if (hasNul(values.name)) found.name = t("adminConsole.create.nameInvalid");
     const email = values.email.trim();
     if (!email) found.email = t("adminConsole.invite.emailRequired");
-    else if (!EMAIL_PATTERN.test(email)) found.email = t("adminConsole.invite.emailInvalid");
+    else if (!EMAIL_PATTERN.test(email) || hasNul(email))
+      found.email = t("adminConsole.invite.emailInvalid");
     for (const field of ["seats", "quota", "period"] as const) {
       const text = values[field].trim();
       if (!text) continue;
@@ -111,7 +113,7 @@ export function CreateOrganisationPage() {
     } else if (result.kind === "validation") {
       const refused: Errors = {};
       for (const { field } of result.errors) {
-        // The form refuses an empty or over-long name itself: what is left is a name in use.
+        // The form refuses an empty, over-long or NUL name itself: what is left is a name in use.
         if (field === "name") refused.name = t("adminConsole.create.nameTaken");
         if (field === "invitation_email") refused.email = t("adminConsole.invite.emailInvalid");
       }

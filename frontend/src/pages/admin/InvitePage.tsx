@@ -7,7 +7,7 @@ import { type AdminOrganisationDetail, api, type CreatedInvitation } from "../..
 import { formatNumber } from "../../lib/format";
 import { useTitle } from "../../lib/useTitle";
 import { InvitationLink } from "./InvitationLink";
-import { Crumb, EMAIL_PATTERN, Loaded, organisationPath, useLoad } from "./shared";
+import { Crumb, EMAIL_PATTERN, hasNul, Loaded, organisationPath, useLoad } from "./shared";
 
 export function InvitePage() {
   const { organisationId = "" } = useParams();
@@ -63,7 +63,8 @@ function InviteForm({
     setError(null);
     const address = email.trim();
     if (!address) return refuse(t("adminConsole.invite.emailRequired"));
-    if (!EMAIL_PATTERN.test(address)) return refuse(t("adminConsole.invite.emailInvalid"));
+    if (!EMAIL_PATTERN.test(address) || hasNul(address))
+      return refuse(t("adminConsole.invite.emailInvalid"));
     sending.current = true;
     setBusy(true);
     const result = await api.createInvitation(organisation.id, address);

@@ -143,11 +143,13 @@ function OrganisationTable({
       : t("adminConsole.noEndDate");
   };
 
+  const label = (column: Column) => t(`adminConsole.overview.columns.${column}`, { month });
+
   return (
     <section className="sect" aria-labelledby="all-h">
       <h2 id="all-h">{t("adminConsole.overview.all")}</h2>
       <div className="tw">
-        <table className="tbl">
+        <table className="tbl console-tbl">
           <caption className="vh">{t("adminConsole.overview.title")}</caption>
           <thead>
             <tr>
@@ -170,11 +172,13 @@ function OrganisationTable({
                         })
                       }
                     >
-                      {t(`adminConsole.overview.columns.${column}`, { month })}
+                      {label(column)}
                       {sorted ? (
                         <span aria-hidden="true">{sorted === "ascending" ? " ↑" : " ↓"}</span>
                       ) : null}
                     </button>
+                    {/* Below 760px the header row is hidden: no control there, the name only. */}
+                    <span className="sort-label">{label(column)}</span>
                   </th>
                 );
               })}
@@ -183,17 +187,25 @@ function OrganisationTable({
           <tbody>
             {[...organisations].sort(compare).map((one) => (
               <tr key={one.id}>
-                <td className="name">
+                <td className="name anywhere" data-label={label("name")}>
                   <Link to={organisationPath(one.id)}>{one.name}</Link>
                 </td>
-                <td>
+                <td data-label={label("status")}>
                   <StatusBadge organisation={one} />
                 </td>
-                <td className="num">{ofLimit(one.member_count, one.seat_limit)}</td>
-                <td className="num">{ofLimit(one.profiles_used, one.profile_quota)}</td>
-                <td>{ends(one)}</td>
-                <td className="num">{formatEuro(one.llm_cost_month_eur, language)}</td>
-                <td className="num">{formatNumber(one.errors_7_days, language)}</td>
+                <td className="num" data-label={label("members")}>
+                  {ofLimit(one.member_count, one.seat_limit)}
+                </td>
+                <td className="num" data-label={label("profiles")}>
+                  {ofLimit(one.profiles_used, one.profile_quota)}
+                </td>
+                <td data-label={label("ends")}>{ends(one)}</td>
+                <td className="num" data-label={label("cost")}>
+                  {formatEuro(one.llm_cost_month_eur, language)}
+                </td>
+                <td className="num" data-label={label("errors")}>
+                  {formatNumber(one.errors_7_days, language)}
+                </td>
               </tr>
             ))}
           </tbody>

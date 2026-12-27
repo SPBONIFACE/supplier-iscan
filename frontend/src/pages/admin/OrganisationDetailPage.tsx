@@ -2,7 +2,7 @@
 // invitations, members, and the accepted package. Never a supplier name or profile content.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Button } from "../../components/ui";
 import {
@@ -57,7 +57,9 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const { organisation, acceptances } = data;
-  const extendedTo = (useLocation().state as { extendedTo?: string } | null)?.extendedTo;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const extendedTo = (location.state as { extendedTo?: string } | null)?.extendedTo;
   const [note, setNote] = useState<Note | null>(
     extendedTo
       ? { text: t("adminConsole.detail.extended", { date: formatDate(extendedTo, language) }) }
@@ -66,6 +68,11 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
   const [revoking, setRevoking] = useState<InvitationSummary | null>(null);
   const [downloading, setDownloading] = useState(false);
   const noteRef = useRef<HTMLDivElement>(null);
+
+  // Said once: the date leaves the history entry once read, so a reload does not repeat it.
+  useEffect(() => {
+    if (extendedTo) navigate(location.pathname, { replace: true, state: null });
+  }, [extendedTo, location.pathname, navigate]);
 
   // A message takes the focus when it appears, so that it is read.
   useEffect(() => {
@@ -207,7 +214,7 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
           <p>{t("adminConsole.detail.noInvitations")}</p>
         ) : (
           <div className="tw">
-            <table className="tbl" aria-labelledby="invitations-h">
+            <table className="tbl console-tbl" aria-labelledby="invitations-h">
               <thead>
                 <tr>
                   <th scope="col">{t("adminConsole.detail.email")}</th>
@@ -222,15 +229,27 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
               <tbody>
                 {organisation.invitations.map((invitation) => (
                   <tr key={invitation.id}>
-                    <td>{invitation.email}</td>
-                    <td>
+                    <td className="anywhere" data-label={t("adminConsole.detail.email")}>
+                      {invitation.email}
+                    </td>
+                    <td data-label={t("adminConsole.detail.invitationStatus")}>
                       <span className={STATUS_BADGE[invitation.status]}>
                         {t(`adminConsole.detail.statuses.${invitation.status}`)}
                       </span>
                     </td>
-                    <td>{formatDate(invitation.created_at, language)}</td>
-                    <td>{formatDate(invitation.expires_at, language)}</td>
-                    <td>
+                    <td data-label={t("adminConsole.detail.created")}>
+                      {formatDate(invitation.created_at, language)}
+                    </td>
+                    <td data-label={t("adminConsole.detail.expires")}>
+                      {formatDate(invitation.expires_at, language)}
+                    </td>
+                    <td
+                      data-label={
+                        invitation.status === "pending"
+                          ? t("adminConsole.detail.actions")
+                          : undefined
+                      }
+                    >
                       {invitation.status === "pending" ? (
                         <button
                           type="button"
@@ -261,7 +280,7 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
           <p>{t("adminConsole.detail.noMembers")}</p>
         ) : (
           <div className="tw">
-            <table className="tbl" aria-labelledby="members-h">
+            <table className="tbl console-tbl" aria-labelledby="members-h">
               <thead>
                 <tr>
                   <th scope="col">{t("adminConsole.detail.email")}</th>
@@ -272,8 +291,10 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
               <tbody>
                 {organisation.members.map((one) => (
                   <tr key={one.id}>
-                    <td>{one.email}</td>
-                    <td>
+                    <td className="anywhere" data-label={t("adminConsole.detail.email")}>
+                      {one.email}
+                    </td>
+                    <td data-label={t("adminConsole.detail.role")}>
                       {latest && one.id === latest.user_id
                         ? t("adminConsole.detail.representative", {
                             date: formatDate(latest.accepted_at, language),
@@ -282,7 +303,7 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
                           ? t("adminConsole.detail.administrator")
                           : t("adminConsole.detail.member")}
                     </td>
-                    <td>
+                    <td data-label={t("adminConsole.detail.lastSignIn")}>
                       {one.last_login_at
                         ? formatDate(one.last_login_at, language)
                         : t("adminConsole.detail.never")}

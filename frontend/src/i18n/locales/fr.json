@@ -1064,7 +1064,8 @@
       "nameTaken": "Erreur : une organisation porte déjà ce nom.",
       "limit": "Erreur : saisissez un nombre entier égal ou supérieur à 1, ou laissez le champ vide.",
       "periodLimit": "Erreur : saisissez un nombre entier de 1 à 36500, ou laissez le champ vide.",
-      "failed": "Erreur : l’organisation n’a pas pu être créée. Réessayez."
+      "failed": "Erreur : l’organisation n’a pas pu être créée. Réessayez.",
+      "nameInvalid": "Erreur : le nom contient un caractère non autorisé."
     },
     "invite": {
       "title": "Créer une invitation",

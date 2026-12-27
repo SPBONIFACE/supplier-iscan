@@ -99,3 +99,6 @@ export function StatusBadge({ organisation }: { organisation: AdminOrganisation 
 }
 
 export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** A NUL character is refused by the API: it is refused here too, with the field's message. */
+export const hasNul = (value: string): boolean => value.includes(String.fromCharCode(0));
