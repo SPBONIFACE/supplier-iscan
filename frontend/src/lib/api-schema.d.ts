@@ -926,13 +926,13 @@ export interface paths {
         };
         /**
          * List the organisations
-         * @description Administrator only. Oldest first.
+         * @description Administrator only. Oldest first. Each organisation comes with its usage, cost and error counts, and the answer with a summary of the instance. No supplier name or profile content is part of it. Costs are in EUR; "month" is the current UTC calendar month. "Errors, 7 days" counts the runs that failed in the last 7 x 24 hours and the runs paused now.
          */
         get: operations["listOrganisations"];
         put?: never;
         /**
          * Create an organisation with its limits
-         * @description Administrator only. The organisation starts in status `pending_activation`, or `active` on a self-hosted instance (`INSTANCE_MODE=self_hosted`), where activation is skipped. A limit left empty or null means unlimited. The access period starts at activation: on a self-hosted instance at once, so `access_ends_at` is set on creation; otherwise it stays null until the organisation is activated.
+         * @description Administrator only. The organisation starts in status `pending_activation`, or `active` on a self-hosted instance (`INSTANCE_MODE=self_hosted`), where activation is skipped. A limit left empty or null means unlimited. The access period starts at activation: on a self-hosted instance at once, so `access_ends_at` is set on creation; otherwise it stays null until the organisation is activated. With `invitation_email`, the organisation and a first invitation for that email are created in one transaction: if the email is refused, nothing is created. A name an organisation already has (surrounding spaces and case ignored) answers 422 on `name`.
          */
         post: operations["createOrganisation"];
         delete?: never;
@@ -948,7 +948,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One organisation, with its invitations and members
+         * @description Administrator only. The counts of the list, plus the total LLM cost, the invitations (newest first), the members and the latest data-deletion request. No supplier name or profile content is part of it. The legal entity, activation date and representative come from `GET /admin/organisations/{id}/acceptances`.
+         */
+        get: operations["getOrganisation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -972,7 +976,7 @@ export interface paths {
         put?: never;
         /**
          * Invite a person into an organisation
-         * @description Administrator only. Returns a single-use link for the administrator to send (no email is sent). Only a hash of the token is stored, so the link cannot be shown again. The invitation expires after the configured delay (`INVITATION_VALIDITY_HOURS`). An email that already has an account answers 409.
+         * @description Administrator only. Returns a single-use link for the administrator to send (no email is sent). Only a hash of the token is stored, so the link cannot be shown again. The invitation expires after the configured delay (`INVITATION_VALIDITY_HOURS`). An email that already has an account, an organisation whose members already fill the seat limit, or an email with a pending invitation in this organisation answers 409 with a `reason`.
          */
         post: operations["createInvitation"];
         delete?: never;
@@ -2124,6 +2128,8 @@ export interface components {
             profile_quota?: number | null;
             /** @description Length of the access period, counted from activation. Null or absent means unlimited. The maximum is a technical bound only. */
             access_period_days?: number | null;
+            /** @description When set, a first invitation is created for this email, in the same transaction. */
+            invitation_email?: string | null;
         };
         Organisation: {
             /** Format: uuid */
@@ -2146,6 +2152,142 @@ export interface components {
             member_count: number;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description The new organisation and its first invitation. */
+        CreatedOrganisation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description `pending_activation` until a representative accepts the organisation documents (hosted instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or `data_processing` version flagged `material` until the organisation accepts again.
+             * @enum {string}
+             */
+            status: "pending_activation" | "active" | "acceptance_renewal_required";
+            seat_limit: number | null;
+            profile_quota: number | null;
+            access_period_days: number | null;
+            /**
+             * Format: date-time
+             * @description End of access. Null while not yet activated, or when the access is unlimited.
+             */
+            access_ends_at: string | null;
+            /** @description Number of users in the organisation (counted against the seat limit). */
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Null when no `invitation_email` was sent. The link is shown once. */
+            invitation: components["schemas"]["CreatedInvitation"] | null;
+        };
+        /** @description An organisation as the administrator sees it: no profile content. */
+        AdminOrganisation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description `pending_activation` until a representative accepts the organisation documents (hosted instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or `data_processing` version flagged `material` until the organisation accepts again.
+             * @enum {string}
+             */
+            status: "pending_activation" | "active" | "acceptance_renewal_required";
+            seat_limit: number | null;
+            profile_quota: number | null;
+            access_period_days: number | null;
+            /**
+             * Format: date-time
+             * @description End of access. Null while not yet activated, or when the access is unlimited.
+             */
+            access_ends_at: string | null;
+            /** @description Number of users in the organisation (counted against the seat limit). */
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description True when `access_ends_at` is set and has passed. */
+            access_ended: boolean;
+            /** @description Runs that count against the profile quota. */
+            profiles_used: number;
+            /** @description LLM cost of the current UTC month, EUR, as a decimal string. */
+            llm_cost_month_eur: string;
+            /** @description Runs failed in the last 7 x 24 hours, plus runs paused now. */
+            errors_7_days: number;
+        };
+        /** @description One organisation with its invitations and members. */
+        AdminOrganisationDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description `pending_activation` until a representative accepts the organisation documents (hosted instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or `data_processing` version flagged `material` until the organisation accepts again.
+             * @enum {string}
+             */
+            status: "pending_activation" | "active" | "acceptance_renewal_required";
+            seat_limit: number | null;
+            profile_quota: number | null;
+            access_period_days: number | null;
+            /**
+             * Format: date-time
+             * @description End of access. Null while not yet activated, or when the access is unlimited.
+             */
+            access_ends_at: string | null;
+            /** @description Number of users in the organisation (counted against the seat limit). */
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description True when `access_ends_at` is set and has passed. */
+            access_ended: boolean;
+            /** @description Runs that count against the profile quota. */
+            profiles_used: number;
+            /** @description LLM cost of the current UTC month, EUR, as a decimal string. */
+            llm_cost_month_eur: string;
+            /** @description Runs failed in the last 7 x 24 hours, plus runs paused now. */
+            errors_7_days: number;
+            /** @description All LLM cost of the organisation, EUR, as a decimal string. */
+            llm_cost_total_eur: string;
+            /** @description Newest first. */
+            invitations: components["schemas"]["InvitationSummary"][];
+            members: components["schemas"]["OrganisationMember"][];
+            /** @description The latest data-deletion request; null when there is none. */
+            data_deletion: components["schemas"]["DataDeletionSummary"] | null;
+        };
+        InvitationSummary: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /**
+             * @description First match: `used` (accepted), `revoked`, `expired` (past `expires_at`), else `pending`.
+             * @enum {string}
+             */
+            status: "pending" | "used" | "revoked" | "expired";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        OrganisationMember: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: "admin" | "member";
+            /** Format: date-time */
+            last_login_at: string | null;
+        };
+        DataDeletionSummary: {
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed";
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            completed_at: string | null;
+        };
+        InstanceSummary: {
+            /** @description LLM cost of the instance this UTC month, EUR, as a decimal string. */
+            llm_cost_month_eur: string;
+            /** @description The monthly spend cap, EUR, as a decimal string; null when there is none. */
+            monthly_cap_eur: string | null;
+            /** @description Profile runs started this UTC month. */
+            runs_month: number;
+            /** @description Of those, the runs that ended in "insufficient sources". */
+            insufficient_sources_month: number;
+            errors_7_days: number;
         };
         /** @description What a member sees of their own organisation. Nothing about any other organisation. */
         MemberOrganisation: {
@@ -2171,8 +2313,9 @@ export interface components {
              */
             access_ends_at: string | null;
         };
-        OrganisationList: {
-            organisations: components["schemas"]["Organisation"][];
+        AdminOrganisationList: {
+            organisations: components["schemas"]["AdminOrganisation"][];
+            summary: components["schemas"]["InstanceSummary"];
         };
         OrganisationAccessUpdate: {
             /**
@@ -2184,6 +2327,11 @@ export interface components {
         InvitationCreate: {
             /** @description Stored trimmed and lower-cased. */
             email: string;
+        };
+        InvitationRefusal: {
+            detail: string;
+            /** @enum {string} */
+            reason: "email_has_account" | "seat_limit_reached" | "invitation_pending";
         };
         CreatedInvitation: {
             /** Format: uuid */
@@ -4086,7 +4234,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganisationList"];
+                    "application/json": components["schemas"]["AdminOrganisationList"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -4107,18 +4255,64 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The organisation was created. */
+            /** @description The organisation was created, with its first invitation when asked for. */
             201: {
                 headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organisation"];
+                    "application/json": components["schemas"]["CreatedOrganisation"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description An account already exists for the invitation email. Nothing was created. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "An account already exists for this email.",
+                     *       "reason": "email_has_account"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationRefusal"];
+                };
+            };
             422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource's UUID. A value that is not a UUID answers 404, as an unknown id. */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organisation. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrganisationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -4173,6 +4367,8 @@ export interface operations {
             /** @description The invitation was created. */
             201: {
                 headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4182,7 +4378,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description An account already exists for this email. */
+            /** @description The invitation is refused, with the reason. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4190,10 +4386,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "detail": "An account already exists for this email."
+                     *       "detail": "An account already exists for this email.",
+                     *       "reason": "email_has_account"
                      *     }
                      */
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["InvitationRefusal"];
                 };
             };
             422: components["responses"]["ValidationFailed"];

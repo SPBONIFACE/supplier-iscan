@@ -1993,7 +1993,10 @@ paths:
         a self-hosted instance (`INSTANCE_MODE=self_hosted`), where activation is skipped. A limit
         left empty or null means unlimited. The access period starts at activation: on a
         self-hosted instance at once, so `access_ends_at` is set on creation; otherwise it stays
-        null until the organisation is activated.
+        null until the organisation is activated. With `invitation_email`, the organisation and
+        a first invitation for that email are created in one transaction: if the email is refused,
+        nothing is created. A name an organisation already has (surrounding spaces and case
+        ignored) answers 422 on `name`.
       security:
         - sessionCookie: []
       requestBody:
@@ -2004,15 +2007,29 @@ paths:
               $ref: "#/components/schemas/OrganisationCreate"
       responses:
         "201":
-          description: The organisation was created.
+          description: The organisation was created, with its first invitation when asked for.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Organisation"
+                $ref: "#/components/schemas/CreatedOrganisation"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: An account already exists for the invitation email. Nothing was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationRefusal"
+              example:
+                detail: An account already exists for this email.
+                reason: email_has_account
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -2021,7 +2038,11 @@ paths:
       operationId: listOrganisations
       tags: [admin]
       summary: List the organisations
-      description: Administrator only. Oldest first.
+      description: >-
+        Administrator only. Oldest first. Each organisation comes with its usage, cost and error
+        counts, and the answer with a summary of the instance. No supplier name or profile content
+        is part of it. Costs are in EUR; "month" is the current UTC calendar month. "Errors, 7
+        days" counts the runs that failed in the last 7 x 24 hours and the runs paused now.
       security:
         - sessionCookie: []
       responses:
@@ -2030,7 +2051,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrganisationList"
+                $ref: "#/components/schemas/AdminOrganisationList"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2038,6 +2059,39 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /admin/organisations/{id}:
+    get:
+      operationId: getOrganisation
+      tags: [admin]
+      summary: One organisation, with its invitations and members
+      description: >-
+        Administrator only. The counts of the list, plus the total LLM cost, the invitations
+        (newest first), the members and the latest data-deletion request. No supplier name or
+        profile content is part of it. The legal entity, activation date and representative come
+        from `GET /admin/organisations/{id}/acceptances`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The organisation.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrganisationDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     patch:
       operationId: extendOrganisationAccess
       tags: [admin]
@@ -2081,7 +2135,8 @@ paths:
         Administrator only. Returns a single-use link for the administrator to send (no email is
         sent). Only a hash of the token is stored, so the link cannot be shown again. The
         invitation expires after the configured delay (`INVITATION_VALIDITY_HOURS`). An email that
-        already has an account answers 409.
+        already has an account, an organisation whose members already fill the seat limit, or an
+        email with a pending invitation in this organisation answers 409 with a `reason`.
       security:
         - sessionCookie: []
       parameters:
@@ -2095,6 +2150,11 @@ paths:
       responses:
         "201":
           description: The invitation was created.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2106,13 +2166,14 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: An account already exists for this email.
+          description: The invitation is refused, with the reason.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/InvitationRefusal"
               example:
                 detail: An account already exists for this email.
+                reason: email_has_account
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -4862,6 +4923,12 @@ components:
           type: [integer, "null"]
           minimum: 1
           maximum: 36500
+        invitation_email:
+          description: >-
+            When set, a first invitation is created for this email, in the same transaction.
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 320
     Organisation:
       type: object
       additionalProperties: false
@@ -4905,6 +4972,283 @@ components:
         created_at:
           type: string
           format: date-time
+    CreatedOrganisation:
+      description: >-
+        The new organisation and its first invitation.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - status
+        - seat_limit
+        - profile_quota
+        - access_period_days
+        - access_ends_at
+        - member_count
+        - created_at
+        - invitation
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          description: >-
+            `pending_activation` until a representative accepts the organisation documents (hosted
+            instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or
+            `data_processing` version flagged `material` until the organisation accepts again.
+          type: string
+          enum: [pending_activation, active, acceptance_renewal_required]
+        seat_limit:
+          type: [integer, "null"]
+        profile_quota:
+          type: [integer, "null"]
+        access_period_days:
+          type: [integer, "null"]
+        access_ends_at:
+          description: End of access. Null while not yet activated, or when the access is unlimited.
+          type: [string, "null"]
+          format: date-time
+        member_count:
+          description: Number of users in the organisation (counted against the seat limit).
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        invitation:
+          description: Null when no `invitation_email` was sent. The link is shown once.
+          oneOf:
+            - $ref: "#/components/schemas/CreatedInvitation"
+            - type: "null"
+    AdminOrganisation:
+      description: >-
+        An organisation as the administrator sees it: no profile content.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - status
+        - seat_limit
+        - profile_quota
+        - access_period_days
+        - access_ends_at
+        - member_count
+        - created_at
+        - access_ended
+        - profiles_used
+        - llm_cost_month_eur
+        - errors_7_days
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          description: >-
+            `pending_activation` until a representative accepts the organisation documents (hosted
+            instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or
+            `data_processing` version flagged `material` until the organisation accepts again.
+          type: string
+          enum: [pending_activation, active, acceptance_renewal_required]
+        seat_limit:
+          type: [integer, "null"]
+        profile_quota:
+          type: [integer, "null"]
+        access_period_days:
+          type: [integer, "null"]
+        access_ends_at:
+          description: End of access. Null while not yet activated, or when the access is unlimited.
+          type: [string, "null"]
+          format: date-time
+        member_count:
+          description: Number of users in the organisation (counted against the seat limit).
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        access_ended:
+          description: True when `access_ends_at` is set and has passed.
+          type: boolean
+        profiles_used:
+          description: Runs that count against the profile quota.
+          type: integer
+          minimum: 0
+        llm_cost_month_eur:
+          description: LLM cost of the current UTC month, EUR, as a decimal string.
+          type: string
+        errors_7_days:
+          description: Runs failed in the last 7 x 24 hours, plus runs paused now.
+          type: integer
+          minimum: 0
+    AdminOrganisationDetail:
+      description: >-
+        One organisation with its invitations and members.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - status
+        - seat_limit
+        - profile_quota
+        - access_period_days
+        - access_ends_at
+        - member_count
+        - created_at
+        - access_ended
+        - profiles_used
+        - llm_cost_month_eur
+        - errors_7_days
+        - llm_cost_total_eur
+        - invitations
+        - members
+        - data_deletion
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          description: >-
+            `pending_activation` until a representative accepts the organisation documents (hosted
+            instance), `active` afterwards, `acceptance_renewal_required` after a new `terms` or
+            `data_processing` version flagged `material` until the organisation accepts again.
+          type: string
+          enum: [pending_activation, active, acceptance_renewal_required]
+        seat_limit:
+          type: [integer, "null"]
+        profile_quota:
+          type: [integer, "null"]
+        access_period_days:
+          type: [integer, "null"]
+        access_ends_at:
+          description: End of access. Null while not yet activated, or when the access is unlimited.
+          type: [string, "null"]
+          format: date-time
+        member_count:
+          description: Number of users in the organisation (counted against the seat limit).
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        access_ended:
+          description: True when `access_ends_at` is set and has passed.
+          type: boolean
+        profiles_used:
+          description: Runs that count against the profile quota.
+          type: integer
+          minimum: 0
+        llm_cost_month_eur:
+          description: LLM cost of the current UTC month, EUR, as a decimal string.
+          type: string
+        errors_7_days:
+          description: Runs failed in the last 7 x 24 hours, plus runs paused now.
+          type: integer
+          minimum: 0
+        llm_cost_total_eur:
+          description: All LLM cost of the organisation, EUR, as a decimal string.
+          type: string
+        invitations:
+          description: Newest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/InvitationSummary"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganisationMember"
+        data_deletion:
+          description: The latest data-deletion request; null when there is none.
+          oneOf:
+            - $ref: "#/components/schemas/DataDeletionSummary"
+            - type: "null"
+    InvitationSummary:
+      type: object
+      additionalProperties: false
+      required: [id, email, status, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        status:
+          description: >-
+            First match: `used` (accepted), `revoked`, `expired` (past `expires_at`), else
+            `pending`.
+          type: string
+          enum: [pending, used, revoked, expired]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    OrganisationMember:
+      type: object
+      additionalProperties: false
+      required: [id, email, role, last_login_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        last_login_at:
+          type: [string, "null"]
+          format: date-time
+    DataDeletionSummary:
+      type: object
+      additionalProperties: false
+      required: [status, requested_at, completed_at]
+      properties:
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        requested_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+    InstanceSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - llm_cost_month_eur
+        - monthly_cap_eur
+        - runs_month
+        - insufficient_sources_month
+        - errors_7_days
+      properties:
+        llm_cost_month_eur:
+          description: LLM cost of the instance this UTC month, EUR, as a decimal string.
+          type: string
+        monthly_cap_eur:
+          description: The monthly spend cap, EUR, as a decimal string; null when there is none.
+          type: [string, "null"]
+        runs_month:
+          description: Profile runs started this UTC month.
+          type: integer
+          minimum: 0
+        insufficient_sources_month:
+          description: Of those, the runs that ended in "insufficient sources".
+          type: integer
+          minimum: 0
+        errors_7_days:
+          type: integer
+          minimum: 0
     MemberOrganisation:
       description: >-
         What a member sees of their own organisation. Nothing about any other organisation.
@@ -4954,15 +5298,17 @@ components:
           description: End of access. Null while not yet activated, or when the access is unlimited.
           type: [string, "null"]
           format: date-time
-    OrganisationList:
+    AdminOrganisationList:
       type: object
       additionalProperties: false
-      required: [organisations]
+      required: [organisations, summary]
       properties:
         organisations:
           type: array
           items:
-            $ref: "#/components/schemas/Organisation"
+            $ref: "#/components/schemas/AdminOrganisation"
+        summary:
+          $ref: "#/components/schemas/InstanceSummary"
     OrganisationAccessUpdate:
       type: object
       additionalProperties: false
@@ -4984,6 +5330,16 @@ components:
           type: string
           minLength: 3
           maxLength: 320
+    InvitationRefusal:
+      type: object
+      additionalProperties: false
+      required: [detail, reason]
+      properties:
+        detail:
+          type: string
+        reason:
+          type: string
+          enum: [email_has_account, seat_limit_reached, invitation_pending]
     CreatedInvitation:
       type: object
       additionalProperties: false
