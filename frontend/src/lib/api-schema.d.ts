@@ -985,6 +985,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/usage-events/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search the usage log
+         * @description Administrator only. Runs (one row each, at its start), logins and failed logins, newest first, with no supplier content. A search is a POST so that an email typed in the filter never appears in a URL or a request log. Pages are keyset pages on (time, id) with a fixed server page size: rows added after the first page never repeat or skip a row on later pages. Changes nothing.
+         */
+        post: operations["searchUsageEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the runs in error
+         * @description Administrator only. The runs that failed in the last 7 x 24 hours and the runs paused now, newest first: the runs the error counts of the console count. A failed run is dated by its end, a paused run by the time it paused (null when not recorded; it is then placed by its start). Codes and identifiers only: no error text, URL, key or supplier content. An organisation that does not exist gives an empty list.
+         */
+        get: operations["listRunErrors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/invitations/{id}": {
         parameters: {
             query?: never;
@@ -2327,6 +2367,92 @@ export interface components {
         InvitationCreate: {
             /** @description Stored trimmed and lower-cased. A NUL character is refused. */
             email: string;
+        };
+        /** @description Every filter is optional; a null or absent one does not filter. */
+        UsageEventSearch: {
+            /** Format: uuid */
+            organisation_id?: string | null;
+            /** @description "Email contains", without case; `%` and `_` are ordinary characters. A NUL character is refused. */
+            email?: string | null;
+            /** @enum {string|null} */
+            kind?: "run" | "login" | "login_failed" | null;
+            /**
+             * Format: date
+             * @description First UTC day included.
+             */
+            from?: string | null;
+            /**
+             * Format: date
+             * @description Last UTC day included; not before `from`.
+             */
+            to?: string | null;
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+        };
+        UsageEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            time: string;
+            /** @enum {string} */
+            kind: "run" | "login" | "login_failed";
+            /** Format: uuid */
+            organisation_id: string | null;
+            organisation_name: string | null;
+            /** @description Null when there is no user on record. */
+            user_email: string | null;
+            /**
+             * Format: uuid
+             * @description Kind `run` only, as the three fields below; null otherwise.
+             */
+            run_id: string | null;
+            /** @description The current status of the run. */
+            run_status: components["schemas"]["RunStatus"] | null;
+            /** @description False when the run does not count against the quota. */
+            run_counted: boolean | null;
+            /** @description LLM cost of the run, EUR, as a decimal string. */
+            run_cost_eur: string | null;
+            /**
+             * @description Kind `login_failed` only: `wrong_password`, or `unknown_account` when the email typed (never stored) belongs to no account.
+             * @enum {string|null}
+             */
+            failure: "wrong_password" | "unknown_account" | null;
+        };
+        UsageEventPage: {
+            events: components["schemas"]["UsageEvent"][];
+            /** @description Events matching the filters, on all pages. */
+            total: number;
+            /** @description Null on the last page. */
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
+        RunErrorCode: "configuration_not_approved" | "setting_missing" | "provider_timeout" | "provider_connection" | "provider_authentication" | "provider_rate_limited" | "provider_rejected" | "provider_unavailable" | "provider_invalid_response" | "provider_unexpected" | "redaction_unavailable" | "database_unavailable" | "network_failed" | "registry_unavailable" | "website_unavailable" | "service_not_configured" | "interrupted" | "unexpected";
+        RunError: {
+            /** Format: uuid */
+            run_id: string;
+            /** @enum {string} */
+            status: "failed" | "paused";
+            /**
+             * Format: date-time
+             * @description Null for a paused run whose pause time is not recorded.
+             */
+            time: string | null;
+            /** Format: uuid */
+            organisation_id: string;
+            organisation_name: string;
+            provider: string | null;
+            config_id: string | null;
+            /** @description Null when not recorded (a run that failed or paused before codes were). */
+            code: components["schemas"]["RunErrorCode"] | null;
+        };
+        RunErrorPage: {
+            errors: components["schemas"]["RunError"][];
+            total: number;
+            next_cursor: string | null;
+            /** @description The organisation filtered on; null without a filter or for an unknown one. */
+            organisation_name: string | null;
+            /** @description Matching runs paused now because their configuration is not approved. */
+            unapproved_paused: number;
         };
         InvitationRefusal: {
             detail: string;
@@ -4393,6 +4519,65 @@ export interface operations {
                     "application/json": components["schemas"]["InvitationRefusal"];
                 };
             };
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    searchUsageEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageEventSearch"];
+            };
+        };
+        responses: {
+            /** @description One page of the matching events. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageEventPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listRunErrors: {
+        parameters: {
+            query?: {
+                organisation_id?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the runs in error. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunErrorPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServiceUnavailable"];
         };

@@ -2178,6 +2178,91 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /admin/usage-events/search:
+    post:
+      operationId: searchUsageEvents
+      tags: [admin]
+      summary: Search the usage log
+      description: >-
+        Administrator only. Runs (one row each, at its start), logins and failed logins, newest
+        first, with no supplier content. A search is a POST so that an email typed in the filter
+        never appears in a URL or a request log. Pages are keyset pages on (time, id) with a fixed
+        server page size: rows added after the first page never repeat or skip a row on later
+        pages. Changes nothing.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsageEventSearch"
+      responses:
+        "200":
+          description: One page of the matching events.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageEventPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/errors:
+    get:
+      operationId: listRunErrors
+      tags: [admin]
+      summary: List the runs in error
+      description: >-
+        Administrator only. The runs that failed in the last 7 x 24 hours and the runs paused now,
+        newest first: the runs the error counts of the console count. A failed run is dated by its
+        end, a paused run by the time it paused (null when not recorded; it is then placed by its
+        start). Codes and identifiers only: no error text, URL, key or supplier content. An
+        organisation that does not exist gives an empty list.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: organisation_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: One page of the runs in error.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunErrorPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /admin/invitations/{id}:
     delete:
       operationId: revokeInvitation
@@ -5332,6 +5417,168 @@ components:
           type: string
           minLength: 3
           maxLength: 320
+    UsageEventSearch:
+      description: Every filter is optional; a null or absent one does not filter.
+      type: object
+      additionalProperties: false
+      properties:
+        organisation_id:
+          type: [string, "null"]
+          format: uuid
+        email:
+          description: >-
+            "Email contains", without case; `%` and `_` are ordinary characters. A NUL character
+            is refused.
+          type: [string, "null"]
+          maxLength: 320
+        kind:
+          type: [string, "null"]
+          enum: [run, login, login_failed, null]
+        from:
+          description: First UTC day included.
+          type: [string, "null"]
+          format: date
+        to:
+          description: Last UTC day included; not before `from`.
+          type: [string, "null"]
+          format: date
+        cursor:
+          description: The `next_cursor` of the previous page.
+          type: [string, "null"]
+          maxLength: 200
+    UsageEvent:
+      type: object
+      additionalProperties: false
+      required:
+        [id, time, kind, organisation_id, organisation_name, user_email, run_id, run_status,
+         run_counted, run_cost_eur, failure]
+      properties:
+        id:
+          type: string
+          format: uuid
+        time:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [run, login, login_failed]
+        organisation_id:
+          type: [string, "null"]
+          format: uuid
+        organisation_name:
+          type: [string, "null"]
+        user_email:
+          description: Null when there is no user on record.
+          type: [string, "null"]
+        run_id:
+          description: Kind `run` only, as the three fields below; null otherwise.
+          type: [string, "null"]
+          format: uuid
+        run_status:
+          description: The current status of the run.
+          oneOf:
+            - $ref: "#/components/schemas/RunStatus"
+            - type: "null"
+        run_counted:
+          description: False when the run does not count against the quota.
+          type: [boolean, "null"]
+        run_cost_eur:
+          description: LLM cost of the run, EUR, as a decimal string.
+          type: [string, "null"]
+        failure:
+          description: >-
+            Kind `login_failed` only: `wrong_password`, or `unknown_account` when the email typed
+            (never stored) belongs to no account.
+          type: [string, "null"]
+          enum: [wrong_password, unknown_account, null]
+    UsageEventPage:
+      type: object
+      additionalProperties: false
+      required: [events, total, next_cursor]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsageEvent"
+        total:
+          description: Events matching the filters, on all pages.
+          type: integer
+          minimum: 0
+        next_cursor:
+          description: Null on the last page.
+          type: [string, "null"]
+    RunErrorCode:
+      type: string
+      enum:
+        - configuration_not_approved
+        - setting_missing
+        - provider_timeout
+        - provider_connection
+        - provider_authentication
+        - provider_rate_limited
+        - provider_rejected
+        - provider_unavailable
+        - provider_invalid_response
+        - provider_unexpected
+        - redaction_unavailable
+        - database_unavailable
+        - network_failed
+        - registry_unavailable
+        - website_unavailable
+        - service_not_configured
+        - interrupted
+        - unexpected
+    RunError:
+      type: object
+      additionalProperties: false
+      required:
+        [run_id, status, time, organisation_id, organisation_name, provider, config_id, code]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [failed, paused]
+        time:
+          description: Null for a paused run whose pause time is not recorded.
+          type: [string, "null"]
+          format: date-time
+        organisation_id:
+          type: string
+          format: uuid
+        organisation_name:
+          type: string
+        provider:
+          type: [string, "null"]
+        config_id:
+          type: [string, "null"]
+        code:
+          description: Null when not recorded (a run that failed or paused before codes were).
+          oneOf:
+            - $ref: "#/components/schemas/RunErrorCode"
+            - type: "null"
+    RunErrorPage:
+      type: object
+      additionalProperties: false
+      required: [errors, total, next_cursor, organisation_name, unapproved_paused]
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunError"
+        total:
+          type: integer
+          minimum: 0
+        next_cursor:
+          type: [string, "null"]
+        organisation_name:
+          description: The organisation filtered on; null without a filter or for an unknown one.
+          type: [string, "null"]
+        unapproved_paused:
+          description: Matching runs paused now because their configuration is not approved.
+          type: integer
+          minimum: 0
     InvitationRefusal:
       type: object
       additionalProperties: false
