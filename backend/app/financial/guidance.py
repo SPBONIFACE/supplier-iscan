@@ -20,6 +20,7 @@ What the lookups returned is an input (`Observations`): the MVP makes no automat
 (owner decision, 27 Oct 2026), so a run passes none, and the statuses come from the table.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
@@ -107,7 +108,10 @@ _TEXT: Final[dict[str, dict[str, Any]]] = {
         },
         "head": "Financial evidence, financial year {year}. No public evidence found "
         "among the collected sources.",
-        "head_partial": "Financial evidence, financial year {year}. Collected: {items}.",
+        "head_partial": "Financial evidence. Collected: {items}. Latest financial year that is "
+        "over: {year}.",
+        "period": "{document} (financial year {period})",
+        "no_period": "{document} (year not stated)",
         "registry_line": "Registry: {name} ({url}), last checked {checked}{example}.",
         "example": "; example table, not verified",
         "unconfigured": "No registry guidance is configured for this country.",
@@ -158,7 +162,10 @@ _TEXT: Final[dict[str, dict[str, Any]]] = {
         },
         "head": "Éléments financiers, exercice {year}. Aucune preuve publique trouvée "
         "dans les sources collectées.",
-        "head_partial": "Éléments financiers, exercice {year}. Déjà collecté : {items}.",
+        "head_partial": "Éléments financiers. Déjà collecté : {items}. Dernier exercice clos : "
+        "{year}.",
+        "period": "{document} (exercice {period})",
+        "no_period": "{document} (année non indiquée)",
         "registry_line": "Registre : {name} ({url}), dernière vérification le {checked}{example}.",
         "example": " ; table d'exemple, non vérifiée",
         "unconfigured": "Aucune indication de registre n'est configurée pour ce pays.",
@@ -183,6 +190,8 @@ class Observations:
     group_accounts_only: bool = False
     latest_period: int | None = None  # the latest financial year with accounts collected
     collected: frozenset[str] = frozenset()  # document types already collected
+    # The latest financial year of each collected document type; no entry when it is not stated.
+    periods: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -236,6 +245,16 @@ class Guidance:
 def financial_year(today: date) -> int:
     """The latest financial year that is over: accounts are filed after the year ends."""
     return today.year - 1
+
+
+_YEAR = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?!\d|[.,]\d)")
+
+
+def stated_year(value: str | None, latest: int) -> int | None:
+    """The latest year a value states ("EUR 77,549,510, 2020" gives 2020), never one after
+    `latest`: a later number is not a financial year that is over."""
+    years = [int(found) for found in _YEAR.findall(value or "")]
+    return max((year for year in years if year <= latest), default=None)
 
 
 def access_status(table_status: str, outcome: Outcome | None) -> str:
@@ -303,8 +322,13 @@ def _message(
     text = _TEXT[language]
     if observations.collected:
         # Some financial evidence was kept: no "No public evidence found" for the whole.
+        # Each document carries its own year: figures of 2020 are never announced as `year`'s.
         names_collected = [
-            text["document"][item] for item in DOCUMENT_TYPES if item in observations.collected
+            text["period" if item in observations.periods else "no_period"].format(
+                document=text["document"][item], period=observations.periods.get(item)
+            )
+            for item in DOCUMENT_TYPES
+            if item in observations.collected
         ]
         parts = [text["head_partial"].format(year=year, items=_join(names_collected, language))]
     else:

@@ -17,8 +17,15 @@
           "id": "founding_year",
           "labels": { "en": "Founding year", "fr": "Année de création" },
           "kind": "fact",
-          "extraction_hint": "The year the company was founded.",
+          "extraction_hint": "The year the company was founded, as stated in words such as founded, established or since. Not the date a legal entity was registered.",
           "key_figure": true
+        },
+        {
+          "id": "registration_year",
+          "labels": { "en": "Legal entity registered", "fr": "Immatriculation de l'entité" },
+          "kind": "fact",
+          "extraction_hint": "The year the supplier's own legal entity was registered or created, as stated by a company register, followed by the country in brackets when the text gives it, for example 1976 (France). Not the year the business was founded, not the date of an identifier such as an LEI or a VAT number.",
+          "entity_specific": true
         },
         {
           "id": "employee_count",

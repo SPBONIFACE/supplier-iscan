@@ -49,7 +49,7 @@ def render_company(company: FrenchCompany) -> str:
     if company.legal_form:
         lines.append(f"Forme juridique : {company.legal_form}")
     if company.created_on:
-        lines.append(f"Date de création : {company.created_on}")
+        lines.append(f"Date de création de {name} (France) : {company.created_on}")
     if company.address:
         lines.append(f"Adresse du siège social : {company.address}")
     if company.staff:

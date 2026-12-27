@@ -96,6 +96,7 @@
     {% if f.source_line %}<div class="srcline">{{ f.source_line }}</div>{% endif %}
     <div class="labels">
       {% if f.source_type %}<span class="ev">{{ f.source_type }}</span>{% endif %}
+      {% if f.source_dated %}<span class="ev">{{ f.source_dated }}</span>{% endif %}
       {% if f.group_label %}<span class="ev">{{ f.group_label }}</span>{% endif %}
       {% if f.redacted %}<span class="ev">{{ s.redacted_extract }}</span>{% endif %}
     </div>
@@ -183,6 +184,7 @@
   {% if financial.request %}<div class="meta">{{ s.fin_request }}: {{ financial.request | join(' · ') }}</div>{% endif %}
   {% if financial.registry %}<div class="meta">{{ s.fin_registry }}: {{ financial.registry }}{% if financial.registry_url %} <span class="mono">{{ financial.registry_url }}</span>{% endif %}{% if financial.last_checked %} · {{ s.fin_last_checked }}: {{ financial.last_checked }}{% endif %}</div>{% endif %}
   <div class="prov">{{ s.from_rules }}</div>
+  {% for line in financial.provenance %}<div class="prov">{{ line }}</div>{% endfor %}
 </div>
 {% endif %}
 {% endif %}

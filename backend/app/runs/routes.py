@@ -50,6 +50,7 @@ from app.profile_definition import ProfileDefinition
 from app.providers.usage import run_usage_totals
 from app.runs.executor import RUN_JOB
 from app.runs.refusal import check_resume, reserve_run_slot
+from app.runs.source_year import source_year
 from app.runs.wake import start_worker_after_response
 from app.telemetry import current as telemetry
 
@@ -192,6 +193,8 @@ class FactOut(BaseModel):
     publisher: str | None
     author: str | None
     fetched_at: datetime | None
+    # Derived when the fact is read. The default keeps a demo copy stored before it valid.
+    source_year: int | None = None
     verification_url: str | None
     original_value: str | None
     version: int
@@ -468,6 +471,7 @@ def fact_out(
         publisher=fact.publisher,
         author=fact.author,
         fetched_at=fact.fetched_at,
+        source_year=source_year(fact.source_url, fact.fetched_at),
         verification_url=certsearch if certification and fact.status != "not_found" else None,
         original_value=fact.original_value,
         version=fact.version,

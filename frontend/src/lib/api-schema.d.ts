@@ -1749,6 +1749,8 @@ export interface components {
              * @description When the source was fetched ("Found in <source> on <date>").
              */
             fetched_at: string | null;
+            /** @description The year the source's web address carries (`/2022/08/`, `/2022/`, `/20220804-`), when it is earlier than the year of `fetched_at`: shown as "Source dated <year>", so that an old figure is not read as a current one. Derived when the fact is read; null when the address carries no year. */
+            readonly source_year: number | null;
             /** @description For a certification field with a kept value: the IAF CertSearch address where the buyer verifies the certificate ("Verify on IAF CertSearch"). Null otherwise. */
             verification_url: string | null;
             /** @description The AI value, kept once the fact is `corrected`; null otherwise. Never overwritten. */
@@ -1877,7 +1879,7 @@ export interface components {
              */
             registry_link: string | null;
         };
-        /** @description Built by rules in code from the country table; no model writes it, no document is bought, and no credit score, estimate or commercial report replaces filed financial statements. The same text is stored as an `evidence_gap` statement whose provider is `rules`. */
+        /** @description Built by rules in code from the country table; no model writes it, no document is bought, and no credit score, estimate or commercial report replaces filed financial statements. The same text is stored as an `evidence_gap` statement whose provider is `rules`. `financial_year` is the latest year that is over, for which the documents are listed. The message gives the year of each document already collected, and an older one leaves `more_recent_period` in `missing_evidence`. */
         FinancialGuidance: {
             country: string | null;
             financial_year: number;

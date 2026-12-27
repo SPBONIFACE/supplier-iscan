@@ -152,3 +152,23 @@ def test_only_own_domain_or_non_http_addresses_raise_no_error() -> None:
     collector.collect(SITE, NAME, lambda _lacking, _excluded: [*urls, "ftp://x.example/a"])
 
     assert len(stored) == 2  # homepage and one own-domain address
+
+
+def test_gleif_addresses_are_neither_requested_nor_logged_nor_counted() -> None:
+    settings = CollectionSettings(min_delay_seconds=0, backoff_seconds=0, max_retrieval_urls=1)
+    lei = "969500EAKWZ863LPRM81"
+    gleif = [
+        f"https://api.gleif.org/api/v1/lei-records/{lei}",
+        f"https://search.gleif.org/#/record/{lei}",
+    ]
+    pages = {
+        (HOST, "/"): html("<p>Acme Supplies SA</p>"),
+        (OTHER, "/x"): html("<p>Acme Supplies SA, other x</p>"),
+    }
+    collector, site, stored, _sleeps, _ = make_collector(pages, settings)
+
+    collector.collect(SITE, NAME, lambda _lacking, _excluded: [*gleif, f"https://{OTHER}/x"])
+
+    assert f"https://{OTHER}/x" in [r.url for r in stored]  # the only slot was still free
+    assert not any("gleif" in (failure.url or "") for failure in collector.result.failures)
+    assert set(gleif) <= set(collector.result.skipped)

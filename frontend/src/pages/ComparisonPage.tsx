@@ -13,6 +13,7 @@ import {
   Redacted,
   SourceChip,
   SourceTypeLabel,
+  SourceYearLabel,
   StatusBadge,
   useQuoteToggle,
 } from "../components/evidence";
@@ -526,6 +527,7 @@ function Entry({
         ) : null}
         <StatusBadge status={evidence.status as BadgeStatus} />
         <SourceTypeLabel type={evidence.source_type} />
+        <SourceYearLabel year={evidence.source_year} />
         <GroupLevelLabel name={evidence.group_level} />
         {evidence.quote_redacted ? <span className="ev">{t("card.redactedExtract")}</span> : null}
         {verify ? <ExternalLink href={verify}>{t("card.verifyIaf")}</ExternalLink> : null}

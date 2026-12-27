@@ -86,8 +86,9 @@ def plant(quote: str = PLANT_QUOTE, value: str = PLANT, **given: Any) -> Any:
 # --- entity-specific fields never take another entity's value ---
 
 
-def test_the_example_definition_marks_the_legal_form_alone_entity_specific() -> None:
-    assert [f.id for f in DEFINITION.fields() if f.entity_specific] == ["legal_form"]
+def test_the_example_definition_marks_the_legal_form_and_registration_entity_specific() -> None:
+    marked = [f.id for f in DEFINITION.fields() if f.entity_specific]
+    assert marked == ["legal_form", "registration_year"]
 
 
 def test_the_bericap_case_the_sister_companys_legal_form_is_discarded() -> None:
