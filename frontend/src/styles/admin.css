@@ -82,9 +82,54 @@
 .console-tbl td.anywhere {
   overflow-wrap: anywhere;
 }
+/* A full run id takes two lines in a column, not six. */
+@media (min-width: 761px) {
+  .console-tbl td.run {
+    min-width: 20ch;
+  }
+}
 .sort-label {
   display: none;
 }
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--isc-space-3);
+  margin: var(--isc-space-4) 0 var(--isc-space-5);
+}
+.filters > .fld {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.filters select,
+.filters input {
+  width: 100%;
+  min-width: 0;
+}
+.filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--isc-space-3);
+  /* Level with the controls, under the labels. */
+  padding-top: var(--isc-space-5);
+}
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--isc-space-3);
+  margin-top: var(--isc-space-3);
+}
+.pages .meta {
+  margin: 0;
+}
+.mono {
+  font-family: var(--isc-font-family-mono);
+  font-size: var(--isc-font-size-sm);
+}
+
 /* Stacked rows (base.css): the header row is visually hidden, so it holds no control. */
 @media (max-width: 760px) {
   .sort {
@@ -95,6 +140,10 @@
   }
   .console-tbl td.num {
     text-align: left;
+  }
+  /* A code stays whole in a column; in a stacked row it may break. */
+  .console-tbl td.code {
+    overflow-wrap: anywhere;
   }
   .console-tbl td > * {
     justify-self: start;

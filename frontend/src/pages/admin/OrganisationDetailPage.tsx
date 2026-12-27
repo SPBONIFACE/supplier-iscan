@@ -15,7 +15,7 @@ import {
 import { formatDate, formatEuro, formatMonth, formatNumber } from "../../lib/format";
 import { saveFile } from "../../lib/saveFile";
 import { useTitle } from "../../lib/useTitle";
-import { Crumb, Loaded, organisationPath, StatusBadge, useLoad } from "./shared";
+import { Crumb, errorsPath, Loaded, organisationPath, StatusBadge, useLoad } from "./shared";
 
 type Detail = { organisation: AdminOrganisationDetail; acceptances: Acceptance[] };
 
@@ -190,7 +190,15 @@ function Organisation({ data, reload }: { data: Detail; reload: () => Promise<vo
         </div>
         <div>
           <dt className="micro">{t("adminConsole.detail.errors")}</dt>
-          <dd>{t("adminConsole.errorCount", { count: organisation.errors_7_days })}</dd>
+          <dd>
+            {organisation.errors_7_days > 0 ? (
+              <Link to={errorsPath(organisation.id)}>
+                {t("adminConsole.errorCount", { count: organisation.errors_7_days })}
+              </Link>
+            ) : (
+              t("adminConsole.errorCount", { count: 0 })
+            )}
+          </dd>
         </div>
         <div>
           <dt className="micro">{t("adminConsole.detail.data")}</dt>

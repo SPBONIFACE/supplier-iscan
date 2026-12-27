@@ -8,6 +8,11 @@ export type AdminOrganisation = components["schemas"]["AdminOrganisation"];
 export type AdminOrganisationDetail = components["schemas"]["AdminOrganisationDetail"];
 export type AdminOrganisationList = components["schemas"]["AdminOrganisationList"];
 export type OrganisationCreate = components["schemas"]["OrganisationCreate"];
+export type UsageEventSearch = components["schemas"]["UsageEventSearch"];
+export type UsageEvent = components["schemas"]["UsageEvent"];
+export type UsageEventPage = components["schemas"]["UsageEventPage"];
+export type RunError = components["schemas"]["RunError"];
+export type RunErrorPage = components["schemas"]["RunErrorPage"];
 export type CreatedInvitation = components["schemas"]["CreatedInvitation"];
 export type InvitationSummary = components["schemas"]["InvitationSummary"];
 export type InvitationRefusalReason = components["schemas"]["InvitationRefusal"]["reason"];
@@ -436,6 +441,13 @@ export const api = {
 
   getAdminOrganisation: (id: string) =>
     call(() => client.GET("/admin/organisations/{id}", { params: { path: { id } } })),
+
+  /** A POST: an email typed in the filter is in no URL and no request log. */
+  searchUsageEvents: (body: UsageEventSearch) =>
+    call(() => client.POST("/admin/usage-events/search", { body })),
+
+  listRunErrors: (query: { organisation_id?: string; cursor?: string }) =>
+    call(() => client.GET("/admin/errors", { params: { query } })),
 
   createOrganisation: (body: OrganisationCreate) =>
     call(() => client.POST("/admin/organisations", { body })),

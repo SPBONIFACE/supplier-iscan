@@ -114,6 +114,7 @@ const heading = (name: string) => screen.findByRole("heading", { name, level: 1 
 const rowNames = () =>
   within(screen.getByRole("table"))
     .getAllByRole("link")
+    .filter((link) => link.closest("td.name"))
     .map((link) => link.textContent);
 const noStorage = () => {
   const stored = JSON.stringify([window.localStorage, window.sessionStorage, window.history.state]);
@@ -122,7 +123,7 @@ const noStorage = () => {
 };
 
 describe("shell and access", () => {
-  it("shows the administration area with Organisations and Profiles only", async () => {
+  it("shows the administration area with its four entries", async () => {
     renderApp("/admin");
     await heading("Organisations");
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -130,7 +131,7 @@ describe("shell and access", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Organisations", "Profiles"]);
+    ).toEqual(["Organisations", "Usage log", "Errors", "Profiles"]);
     expect(
       within(nav).getByRole("link", { name: "Organisations" }).getAttribute("aria-current"),
     ).toBe("page");

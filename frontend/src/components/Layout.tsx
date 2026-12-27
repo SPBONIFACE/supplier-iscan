@@ -45,6 +45,7 @@ export function Layout() {
   const shown = user ?? gated;
   // The administrator area (#48) has its own navigation; only screens that exist are listed.
   const inAdmin = user?.role === "admin" && /^\/admin(\/|$)/.test(pathname);
+  const inOrganisations = /^\/admin(\/?$|\/organisations(\/|$))/.test(pathname);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
 
@@ -72,9 +73,20 @@ export function Layout() {
             <nav aria-label={t("nav.main")}>
               <ul className="nav">
                 {inAdmin ? (
-                  <li>
-                    <NavLink to="/admin">{t("nav.organisations")}</NavLink>
-                  </li>
+                  <>
+                    <li>
+                      {/* Current on the organisation pages, not on the other admin screens. */}
+                      <Link to="/admin" aria-current={inOrganisations ? "page" : undefined}>
+                        {t("nav.organisations")}
+                      </Link>
+                    </li>
+                    <li>
+                      <NavLink to="/admin/usage-log">{t("nav.usageLog")}</NavLink>
+                    </li>
+                    <li>
+                      <NavLink to="/admin/errors">{t("nav.errors")}</NavLink>
+                    </li>
+                  </>
                 ) : null}
                 {user ? (
                   <li>
