@@ -306,7 +306,7 @@ migration step when the database is newer than that version.
 newer database, skips the migrations it does not know and writes one warning in the logs ("Migrations skipped").
 Two limits:
 
-- **Versions built before this was added (27 December 2026) cannot do it.** They do not start if a newer version has
+- **Versions built before pull request 267 cannot do it.** They do not start if a newer version has
   changed the database since. If the previous version is one of them and the deployment you want to undo contained
   a database change, do not roll back: ask the maintainers for a fix. Unsure? Ask them first.
 - **Only additive changes are safe** (a new table, a new optional column). If a migration removed, renamed or tightened

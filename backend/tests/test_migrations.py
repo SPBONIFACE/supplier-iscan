@@ -131,7 +131,8 @@ def test_the_previous_version_starts_on_a_database_migrated_by_a_newer_one(
     newer_engine: Engine, caplog: pytest.LogCaptureFixture
 ) -> None:
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
-    url = newer_engine.url.render_as_string(hide_password=False)
+    # The health check opens its own connection: it needs the plain form of the URL.
+    url = newer_engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
     app = create_app(settings=replace(startup_settings(), database_url=url), engine=newer_engine)
 
     with caplog.at_level(logging.WARNING, logger="app.auth.bootstrap"), TestClient(app) as client:
