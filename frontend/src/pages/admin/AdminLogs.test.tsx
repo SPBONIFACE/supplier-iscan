@@ -37,6 +37,9 @@ const event = (changes: Partial<UsageEvent> = {}): UsageEvent => ({
   run_counted: false,
   run_cost_eur: "0.92000000",
   failure: null,
+  role: null,
+  previous_config_id: null,
+  new_config_id: null,
   ...changes,
 });
 const noRun = { run_id: null, run_status: null, run_counted: null, run_cost_eur: null };
@@ -493,7 +496,11 @@ describe("errors", () => {
       "Failed in the last 7 days, and paused now",
     );
     expect(screen.getByText("1 run paused: provider configuration not approved.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Provider settings/ })).toBeNull();
+    const main = within(screen.getByRole("main"));
+    expect(main.getByRole("link", { name: "Provider settings" }).getAttribute("href")).toBe(
+      "/admin/provider-settings",
+    );
+    expect(main.getByText(/enabled and verified again/)).toBeTruthy();
     expect(current()).toEqual(["Errors"]);
     assertLabelledCells(await table());
     expect(mocks.listRunErrors).toHaveBeenLastCalledWith({});

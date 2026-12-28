@@ -18,7 +18,7 @@ const classes = (css: string): string[] => {
 const own = classes(styles.find(([file]) => file === "admin.css")?.[1] ?? "");
 // Shared classes the console styles on purpose, always under a selector of its own or a part of a
 // shared component.
-const SHARED = [".brand", ".fld", ".meta", ".msg", ".btn-text", ".num", ".mono"];
+const SHARED = [".brand", ".fld", ".meta", ".msg", ".btn-text", ".num", ".mono", ".badge"];
 
 describe("admin.css", () => {
   it("defines no class that another stylesheet already styles", () => {

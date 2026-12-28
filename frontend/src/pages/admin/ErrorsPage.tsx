@@ -68,6 +68,9 @@ export function ErrorsPage() {
               <strong>{t("adminConsole.errorsList.unapproved", { count: unapproved })}</strong>
             </p>
             <p>{t("adminConsole.errorsList.unapprovedHelp")}</p>
+            <p>
+              <Link to="/admin/provider-settings">{t("nav.providerSettings")}</Link>
+            </p>
           </div>
         ) : null}
       </div>
@@ -126,7 +129,7 @@ function ErrorTable({ errors }: { errors: RunError[] }) {
   const notRecorded = t("adminConsole.errorsList.notRecorded");
   return (
     <div className="console-tw">
-      <table className="tbl console-tbl console-errors">
+      <table className="tbl console-tbl console-errors console-wide">
         <caption className="vh">{t("adminConsole.errorsList.heading")}</caption>
         <thead>
           <tr>

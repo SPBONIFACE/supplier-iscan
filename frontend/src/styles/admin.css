@@ -144,10 +144,10 @@
     justify-self: start;
   }
 }
-/* Seven columns do not fit a narrow window: the errors rows are stacked up to 1100px, as every
-   table is below 760px (base.css). The header row is then hidden; it holds no control. */
+/* Seven or nine columns do not fit a narrow window: the errors and provider-settings rows are
+   stacked up to 1100px, as every table is below 760px (base.css). The header row is then hidden; it holds no control. */
 @media (min-width: 761px) and (max-width: 1100px) {
-  .console-errors thead {
+  .console-wide thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -155,18 +155,18 @@
     clip: rect(0 0 0 0);
     clip-path: inset(50%);
   }
-  table.console-errors,
-  .console-errors tbody,
-  .console-errors tr,
-  .console-errors td {
+  table.console-wide,
+  .console-wide tbody,
+  .console-wide tr,
+  .console-wide td {
     display: block;
     width: 100%;
   }
-  .console-errors tr {
+  .console-wide tr {
     border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
     padding: var(--isc-space-3) var(--isc-space-0);
   }
-  .console-errors td {
+  .console-wide td {
     display: grid;
     grid-template-columns: 112px minmax(0, 1fr);
     gap: var(--isc-space-3);
@@ -174,13 +174,58 @@
     height: auto;
     padding: var(--isc-space-1) var(--isc-space-3);
   }
-  .console-errors td.console-run {
+  .console-wide td.console-run {
     min-width: 0;
   }
-  .console-errors td::before {
+  .console-wide td::before {
     content: attr(data-label);
     font-size: var(--isc-font-size-sm);
     font-weight: var(--isc-font-weight-semibold);
     color: var(--isc-color-ink-secondary);
   }
+}
+
+/* Provider settings (mock-ups 54-provider-settings*). */
+.console-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.console-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--isc-space-3);
+  min-width: 0;
+  cursor: pointer;
+}
+.console-pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--isc-color-cobalt);
+}
+.console-sub {
+  display: block;
+  font-size: var(--isc-font-size-sm);
+  color: var(--isc-color-ink-tertiary);
+}
+/* A badge of several words may take two lines in a narrow column. */
+.console-wide .badge {
+  white-space: normal;
+}
+.console-keys {
+  list-style: none;
+  margin: var(--isc-space-3) 0 var(--isc-space-5);
+  padding: 0;
+  border-top: var(--isc-border-hairline) solid var(--isc-color-ink);
+}
+.console-keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--isc-space-2) var(--isc-space-4);
+  padding: var(--isc-space-2) 0;
+  border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
 }

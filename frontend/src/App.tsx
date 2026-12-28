@@ -22,6 +22,7 @@ import { ExtendAccessPage } from "./pages/admin/ExtendAccessPage";
 import { InvitePage } from "./pages/admin/InvitePage";
 import { OrganisationDetailPage } from "./pages/admin/OrganisationDetailPage";
 import { OrganisationsPage } from "./pages/admin/OrganisationsPage";
+import { ProviderSettingsPage } from "./pages/admin/ProviderSettingsPage";
 import { UsageLogPage } from "./pages/admin/UsageLogPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DemoCardPanel, DemoComparisonPage, DemoLandingPage, DemoShell } from "./pages/DemoPages";
@@ -109,6 +110,7 @@ export function App() {
             <Route index element={<OrganisationsPage />} />
             <Route path="usage-log" element={<UsageLogPage />} />
             <Route path="errors" element={<ErrorsPage />} />
+            <Route path="provider-settings" element={<ProviderSettingsPage />} />
             <Route path="organisations/new" element={<CreateOrganisationPage />} />
             <Route path="organisations/:organisationId" element={<OrganisationDetailPage />} />
             <Route path="organisations/:organisationId/invite" element={<InvitePage />} />
