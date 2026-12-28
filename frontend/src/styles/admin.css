@@ -234,3 +234,17 @@
   padding: var(--isc-space-2) 0;
   border-bottom: var(--isc-border-hairline) solid var(--isc-color-rule);
 }
+/* A long button ("reset to configuration default", in French) wraps instead of widening the page. */
+.console-settings button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  line-height: var(--isc-font-line-height-compact);
+}
+/* Stacked rows: a long value with no space in it wraps too. */
+@media (max-width: 1100px) {
+  .console-settings td > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

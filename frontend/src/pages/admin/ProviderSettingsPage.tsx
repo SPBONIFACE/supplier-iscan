@@ -164,6 +164,7 @@ function Choices({ data, reload }: { data: Data; reload: () => Promise<void> }) 
 
   return (
     <form
+      className="console-settings"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
