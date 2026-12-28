@@ -996,7 +996,7 @@ export interface paths {
         put?: never;
         /**
          * Search the usage log
-         * @description Administrator only. Runs (one row each, at its start), logins and failed logins, newest first, with no supplier content. A search is a POST so that an email typed in the filter never appears in a URL or a request log. Pages are keyset pages on (time, id) with a fixed server page size: rows added after the first page never repeat or skip a row on later pages. Changes nothing.
+         * @description Administrator only. Runs (one row each, at its start), logins, failed logins and changes of the provider settings, newest first, with no supplier content. A change of a provider setting has no organisation: an organisation filter excludes it. A search is a POST so that an email typed in the filter never appears in a URL or a request log. Pages are keyset pages on (time, id) with a fixed server page size: rows added after the first page never repeat or skip a row on later pages. Changes nothing.
          */
         post: operations["searchUsageEvents"];
         delete?: never;
@@ -1018,6 +1018,50 @@ export interface paths {
          */
         get: operations["listRunErrors"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/provider-configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the approved provider configurations
+         * @description Administrator only. Every configuration of the configuration file, with the roles its API can serve and, per role, why it cannot be chosen (an empty list: it can). The five key settings are listed by name, and whether each is set and not blank in the API process. That does not show that a key works, nor what the worker has. No key value or fragment is ever returned.
+         */
+        get: operations["listProviderConfigs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/provider-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The configuration choice per role
+         * @description Administrator only. Per role: the saved choice (null: the configuration default applies), who saved it and when, and why the configuration in effect cannot be used, if so. Read from the database at each request.
+         */
+        get: operations["getProviderSettings"];
+        /**
+         * Save the configuration choice per role
+         * @description Administrator only. `null` removes the saved choice, so that the configuration default applies; it always succeeds. A value equal to the saved one is not checked again and writes nothing. A changed value that cannot be used (not in the approved list, wrong role, disabled, not verified, no adapter, key setting not set) is refused with 422 on that role's field, and nothing is saved for either role. An id that is not in the list is never repeated. Each changed role writes one change record, shown in the usage log, in the same transaction. Simultaneous saves both succeed and the last one wins. The choice applies to runs started after it: a run keeps the configuration recorded when it started.
+         */
+        put: operations["putProviderSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2375,7 +2419,7 @@ export interface components {
             /** @description "Email contains", without case; `%` and `_` are ordinary characters. A NUL character is refused. */
             email?: string | null;
             /** @enum {string|null} */
-            kind?: "run" | "login" | "login_failed" | null;
+            kind?: "run" | "login" | "login_failed" | "provider_settings_changed" | null;
             /**
              * Format: date
              * @description First UTC day included.
@@ -2395,7 +2439,7 @@ export interface components {
             /** Format: date-time */
             time: string;
             /** @enum {string} */
-            kind: "run" | "login" | "login_failed";
+            kind: "run" | "login" | "login_failed" | "provider_settings_changed";
             /** Format: uuid */
             organisation_id: string | null;
             organisation_name: string | null;
@@ -2417,6 +2461,12 @@ export interface components {
              * @enum {string|null}
              */
             failure: "wrong_password" | "unknown_account" | null;
+            /** @description Kind `provider_settings_changed` only, as the two fields below; null otherwise. The user is the administrator who saved. */
+            role: components["schemas"]["ProviderRole"] | null;
+            /** @description Null for the configuration default (or for another kind). */
+            previous_config_id: string | null;
+            /** @description Null for the configuration default (or for another kind). */
+            new_config_id: string | null;
         };
         UsageEventPage: {
             events: components["schemas"]["UsageEvent"][];
@@ -2453,6 +2503,73 @@ export interface components {
             organisation_name: string | null;
             /** @description Matching runs paused now because their configuration is not approved. */
             unapproved_paused: number;
+        };
+        /** @enum {string} */
+        ProviderRole: "retrieval" | "structuring";
+        /**
+         * @description Why a configuration cannot be used for a role. `not_in_file` and `wrong_role` can only be said of a choice saved earlier.
+         * @enum {string}
+         */
+        ProviderUnusableReason: "not_in_file" | "wrong_role" | "disabled" | "not_verified" | "key_not_set" | "no_adapter";
+        ProviderConfigRole: {
+            role: components["schemas"]["ProviderRole"];
+            /** @description Empty when the configuration can be chosen for this role. */
+            unusable: components["schemas"]["ProviderUnusableReason"][];
+        };
+        ProviderConfig: {
+            id: string;
+            /** @enum {string} */
+            provider: "anthropic" | "google" | "openai" | "mistral" | "perplexity";
+            api: string;
+            model_id: string;
+            endpoint: string;
+            training_setting: string;
+            retention: string;
+            region: string;
+            transfer_mechanism: string;
+            /**
+             * Format: date-time
+             * @description Null when not verified.
+             */
+            verified_at: string | null;
+            enabled: boolean;
+            /** @description The name of the key setting, never its value. */
+            key_setting: string;
+            roles: components["schemas"]["ProviderConfigRole"][];
+        };
+        ProviderKeySetting: {
+            name: string;
+            /** @description Set and not blank in the API process. */
+            present: boolean;
+        };
+        ProviderConfigList: {
+            configs: components["schemas"]["ProviderConfig"][];
+            key_settings: components["schemas"]["ProviderKeySetting"][];
+        };
+        ProviderRoleSetting: {
+            /** @description The saved choice; null when the configuration default applies. */
+            config_id: string | null;
+            default_config_id: string;
+            /** @description The saved choice, else the configuration default. */
+            effective_config_id: string;
+            /** @description Who saved the choice; null without a saved choice. */
+            updated_by_email: string | null;
+            /**
+             * Format: date-time
+             * @description When the choice was saved; null without a saved choice.
+             */
+            updated_at: string | null;
+            /** @description Why the configuration in effect cannot be used; empty when it can. */
+            unusable: components["schemas"]["ProviderUnusableReason"][];
+        };
+        ProviderSettings: {
+            retrieval: components["schemas"]["ProviderRoleSetting"];
+            structuring: components["schemas"]["ProviderRoleSetting"];
+        };
+        /** @description Both roles are required; null means the configuration default. */
+        ProviderSettingsUpdate: {
+            retrieval: string | null;
+            structuring: string | null;
         };
         InvitationRefusal: {
             detail: string;
@@ -4574,6 +4691,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunErrorPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listProviderConfigs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the approved provider configurations. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConfigList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getProviderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration choice per role. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    putProviderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Save the configuration choice per role. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSettings"];
                 };
             };
             401: components["responses"]["Unauthorized"];
