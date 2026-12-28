@@ -46,7 +46,7 @@ class UsageEventSearch(BaseModel):
 
     organisation_id: uuid.UUID | None = None
     email: Annotated[str, StringConstraints(max_length=320, pattern=NO_NUL)] | None = None
-    kind: Literal["run", "login", "login_failed"] | None = None
+    kind: Literal["run", "login", "login_failed", "provider_settings_changed"] | None = None
     first_day: date | None = Field(None, alias="from")
     last_day: date | None = Field(None, alias="to")
     cursor: Cursor | None = None
@@ -59,7 +59,7 @@ class UsageEventOut(BaseModel):
 
     id: uuid.UUID
     time: datetime
-    kind: Literal["run", "login", "login_failed"]
+    kind: Literal["run", "login", "login_failed", "provider_settings_changed"]
     organisation_id: uuid.UUID | None
     organisation_name: str | None
     user_email: str | None
@@ -68,6 +68,9 @@ class UsageEventOut(BaseModel):
     run_counted: bool | None
     run_cost_eur: str | None
     failure: Literal["wrong_password", "unknown_account"] | None
+    role: Literal["retrieval", "structuring"] | None
+    previous_config_id: str | None
+    new_config_id: str | None
 
 
 class UsageEventPage(BaseModel):
@@ -131,8 +134,12 @@ def search_usage_events(
     )
     page = logs.usage_events(db, wanted, _position(body.cursor))
     runs = logs.run_details(db, [row.id for row in page.rows if row.kind == "run"])
+    changes = logs.setting_changes(
+        db, [row.id for row in page.rows if row.kind == "provider_settings_changed"]
+    )
     events = []
     for row in page.rows:
+        change = changes.get(row.id) if row.kind == "provider_settings_changed" else None
         run = runs.get(row.id) if row.kind == "run" else None
         failure = None
         if row.kind == "login_failed":
@@ -151,6 +158,9 @@ def search_usage_events(
                     "run_counted": run[1] if run else None,
                     "run_cost_eur": overview.money(run[2]) if run else None,
                     "failure": failure,
+                    "role": change.role if change else None,
+                    "previous_config_id": change.previous_config_id if change else None,
+                    "new_config_id": change.provider_config_id if change else None,
                 }
             )
         )

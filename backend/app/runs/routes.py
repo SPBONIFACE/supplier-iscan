@@ -47,6 +47,7 @@ from app.organisations.scope import (
     content_hidden_from,
 )
 from app.profile_definition import ProfileDefinition
+from app.providers.choice import record_on_run
 from app.providers.usage import run_usage_totals
 from app.runs.error_codes import clear_fault
 from app.runs.executor import RUN_JOB
@@ -564,6 +565,8 @@ def start_run(
         profile_definition_hash=request.app.state.profile_definition.content_hash,
         prompt_set_hash=request.app.state.prompt_set.content_hash,
     )
+    # The run keeps these configurations, whatever is chosen later (#48).
+    record_on_run(db, run, request.app.state.providers.catalogue)
     db.add(run)
     db.flush()
     queue.enqueue(db, RUN_JOB, {"run_id": str(run.id)})

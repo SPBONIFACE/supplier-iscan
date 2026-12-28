@@ -30,9 +30,10 @@ from app.http_client import GuardedClient
 from app.limits.budget import RunBudgetExhausted
 from app.models import ProfileRun, RunFailure, SupplierIdentity
 from app.prompts import PromptSet, load_prompt_set
+from app.providers import ProviderError
 from app.redaction import gate_for
 from app.registries.http import Fetch
-from app.runs.stages import Stage, StageContext, StageOutcome
+from app.runs.stages import DependencyUnavailable, Stage, StageContext, StageOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,13 @@ def make_collection_stage(
                 context.run_id,
             )
         elif context.providers is not None:
+            if context.providers.retrieval_chosen:
+                # A configuration the administrator chose is never silently done without (#48):
+                # the run pauses here, before any request. An unusable default does not pause it.
+                try:
+                    context.providers.retrieval()
+                except ProviderError as error:
+                    raise DependencyUnavailable("retrieval_provider", error) from None
             search = make_retriever(
                 context.providers,
                 prompt_set or load_prompt_set(),

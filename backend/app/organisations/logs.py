@@ -14,10 +14,10 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, literal, select, tuple_, union_all
+from sqlalchemy import Uuid, case, cast, func, literal, null, select, tuple_, union_all
 from sqlalchemy.orm import Session
 
-from app.models import LlmUsage, Organisation, ProfileRun, UsageEvent, User
+from app.models import LlmUsage, Organisation, ProfileRun, ProviderSetting, UsageEvent, User
 from app.organisations.overview import error_condition
 
 PAGE_SIZE = 50
@@ -87,7 +87,8 @@ def _midnight(day: date) -> datetime:
 
 def usage_events(db: Session, wanted: EventFilter, cursor: Position | None) -> Page:
     """Logins and failed logins from the usage events; runs from the runs themselves, one row
-    each at its start (their id is the run id)."""
+    each at its start (their id is the run id); changes of the provider settings from their own
+    records, which belong to no organisation."""
     logins = select(
         UsageEvent.id,
         UsageEvent.created_at.label("at"),
@@ -102,7 +103,14 @@ def usage_events(db: Session, wanted: EventFilter, cursor: Position | None) -> P
         ProfileRun.organisation_id,
         ProfileRun.created_by.label("user_id"),
     )
-    events = union_all(logins, runs).subquery()
+    changes = select(
+        ProviderSetting.id,
+        ProviderSetting.updated_at.label("at"),
+        literal("provider_settings_changed").label("kind"),
+        cast(null(), Uuid).label("organisation_id"),
+        ProviderSetting.updated_by.label("user_id"),
+    )
+    events = union_all(logins, runs, changes).subquery()
     query = (
         select(
             events,
@@ -146,6 +154,21 @@ def run_details(db: Session, run_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, An
         row.id: (row.status, row.counts_against_quota, costs.get(row.id, Decimal(0)))
         for row in rows
     }
+
+
+def setting_changes(db: Session, change_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Any]:
+    """Role, previous and new configuration ids of the changes of one page, in one query."""
+    if not change_ids:
+        return {}
+    rows = db.execute(
+        select(
+            ProviderSetting.id,
+            ProviderSetting.role,
+            ProviderSetting.previous_config_id,
+            ProviderSetting.provider_config_id,
+        ).where(ProviderSetting.id.in_(change_ids))
+    ).all()
+    return {row.id: row for row in rows}
 
 
 def run_errors(

@@ -41,6 +41,7 @@ from app.models import AssessmentItem, ProfileRun
 from app.profile_definition import ProfileDefinition
 from app.prompts import PromptSet
 from app.providers import Providers
+from app.providers.choice import providers_for_run
 from app.redaction import gate_for
 from app.runs.stages import StageContext
 
@@ -113,6 +114,12 @@ def run_draft_job(
             return  # "Enter your criteria to assess fit": no model is called
     elif not any(fact.usable for fact in data.facts):
         return
+    if providers is not None:
+        with database.session() as db:
+            run = db.get(ProfileRun, run_id)
+            if run is None:
+                return
+            providers = providers_for_run(providers, run)  # the run's own configurations (#48)
     context = StageContext(run_id, data.organisation_id, "assessment", database, providers, beat)
     labels = {item.id: item.labels.get(data.language, item.id) for item in definition.fields()}
     tally = Tally()

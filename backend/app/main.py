@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from app.acceptances.routes import admin_router as admin_acceptances_router
 from app.acceptances.routes import router as acceptances_router
@@ -22,7 +22,7 @@ from app.auth.routes import router as auth_router
 from app.buyer.routes import router as buyer_router
 from app.comparison.routes import router as comparison_router
 from app.config import ConfigurationError, Settings, load_settings, require_run_budget
-from app.db import Database
+from app.db import Database, DatabaseUnavailable
 from app.deletion.routes import router as data_deletion_router
 from app.demo.readonly import DemoReadOnlyMiddleware
 from app.demo.routes import router as demo_router
@@ -43,8 +43,10 @@ from app.profile_definition import ProfileDefinition, load_profile_definition
 from app.profile_routes import router as profile_router
 from app.prompts import PromptSet, load_prompt_set
 from app.providers import Providers, load_catalogue
+from app.providers.choice import DatabaseChoices
 from app.providers.metering import UsageMeter
 from app.providers.pricing import check_prices, load_price_table
+from app.providers.setting_routes import router as admin_provider_settings_router
 from app.providers.store import sync_provider_configs
 from app.providers.usage import DbUsageSink
 from app.review.routes import router as review_router
@@ -72,7 +74,7 @@ def load_providers(settings: Settings, database: Database) -> Providers:
         check_prices(catalogue, prices, settings.eur_per_usd)
         budget = RunBudget(database, budget_eur, settings.provider_max_retries)
         meter = UsageMeter(prices, settings.eur_per_usd, DbUsageSink(database))
-        return Providers(catalogue, meter=meter, budget=budget)
+        return Providers(catalogue, meter=meter, budget=budget, choices=DatabaseChoices(database))
     except ConfigurationError as error:
         logger.error("Startup stopped: %s", error)
         raise
@@ -158,7 +160,9 @@ def create_app(
                 raise
         else:
             logger.warning("DATABASE_URL is not set: migrations and first-start setup skipped")
-        missing_settings = providers.missing_settings()
+        missing_settings = providers.missing_settings(
+            None if settings.database_url else providers.defaults()
+        )
         if missing_settings:
             # Names only: the run cannot start until they are set (GET /health lists them too).
             logger.warning("Provider settings not set: %s", ", ".join(missing_settings))
@@ -209,11 +213,18 @@ def create_app(
     )
     def get_health(response: Response) -> HealthStatus:
         # Names only, never a value (spec F6: keys never leave configuration).
-        missing_settings = providers.missing_settings()
         if check_database():
-            return HealthStatus(
-                api="available", database="available", missing_settings=missing_settings
-            )
+            try:
+                # Of the configurations in effect: the saved choices, read now (#48).
+                return HealthStatus(
+                    api="available",
+                    database="available",
+                    missing_settings=providers.missing_settings(),
+                )
+            except (SQLAlchemyError, DatabaseUnavailable) as error:
+                logger.warning("Provider settings could not be read: %s", type(error).__name__)
+        # The database is down, so no choice can be read: the defaults' settings are listed.
+        missing_settings = providers.missing_settings(providers.defaults())
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return HealthStatus(
             api="available", database="unavailable", missing_settings=missing_settings
@@ -236,6 +247,7 @@ def create_app(
     app.include_router(admin_organisations_router)
     app.include_router(admin_invitations_router)
     app.include_router(admin_logs_router)
+    app.include_router(admin_provider_settings_router)
     app.include_router(admin_suppression_router)
     app.include_router(admin_documents_router)
     app.include_router(admin_acceptances_router)

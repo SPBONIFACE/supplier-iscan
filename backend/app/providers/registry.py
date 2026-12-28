@@ -1,12 +1,14 @@
 """Resolution: which configuration a call uses, and the checks made before any network call.
 
 `Providers.structuring()` and `Providers.retrieval()` return a client bound to one configuration:
-the one selected for the role by configuration (the file's `roles`), or the one a caller names
-(a run reuses the configuration it recorded). The configuration must exist, support the role, be
+the one selected for the role (the administrator's choice (#48), else the file's `roles`), or the
+one a caller names. A run is given a `pinned` view, which selects the configurations recorded when
+it started. The configuration must exist, support the role, be
 `enabled` and have `verified_at` set, and its key setting must be set; otherwise the call is
 refused before any adapter is built, and no other configuration is tried.
 """
 
+import copy
 import logging
 import os
 from collections.abc import Callable, Mapping
@@ -35,6 +37,10 @@ from app.providers.interface import (
 from app.providers.metering import UsageMeter
 
 logger = logging.getLogger(__name__)
+
+# The administrator's saved choice per role, read from the database at each call (never cached).
+# A role without a choice is absent. A read that fails raises: it is never taken as "no choice".
+ChoiceReader = Callable[[], Mapping[Role, str]]
 
 StructuringFactory = Callable[[ProviderConfigSpec, str], StructuringAdapter]
 RetrievalFactory = Callable[[ProviderConfigSpec, str], RetrievalAdapter]
@@ -71,6 +77,7 @@ class Providers:
         *,
         meter: UsageMeter,
         budget: BudgetGate | None = None,
+        choices: ChoiceReader | None = None,
     ) -> None:
         self.catalogue = catalogue
         self._meter = meter
@@ -80,9 +87,58 @@ class Providers:
         self._environ = os.environ if environ is None else environ
         self._adapters = adapters
 
+        # Without a reader (self-check tools, evaluation, tests): the configuration default.
+        self._choices = choices
+        self._pinned: Mapping[Role, str] | None = None
+        # True when the retrieval configuration of a pinned run is an administrator's choice.
+        self.retrieval_chosen = False
+
+    def pinned(
+        self, recorded: Mapping[Role, str | None], *, retrieval_chosen: bool = False
+    ) -> "Providers":
+        """A view for one run: the recorded configurations, whatever is chosen since. A role
+        without a record uses the configuration default, never the saved choice."""
+        view = copy.copy(self)
+        view._pinned = {
+            role: recorded.get(role) or self.catalogue.default_for(role) for role in ROLES
+        }
+        view.retrieval_chosen = retrieval_chosen
+        return view
+
+    def defaults(self) -> dict[Role, str]:
+        return {role: self.catalogue.default_for(role) for role in ROLES}
+
+    def selections(self) -> Mapping[Role, str]:
+        """The configuration id in effect for each role, both read from one state."""
+        if self._pinned is not None:
+            return self._pinned
+        chosen = self._choices() if self._choices is not None else {}
+        return {role: chosen.get(role) or self.catalogue.default_for(role) for role in ROLES}
+
     def selected(self, role: Role) -> str:
-        """The configuration id used for `role` (the configuration default; #49 adds a choice)."""
-        return self.catalogue.default_for(role)
+        return self.selections()[role]
+
+    def key_present(self, setting: str) -> bool:
+        """Set and not blank in this process."""
+        return bool(self._environ.get(setting, "").strip())
+
+    def unusable(self, role: Role, config_id: str) -> list[str]:
+        """Why `config_id` cannot be used for `role` (empty: it can), as codes of the contract
+        (ProviderUnusableReason). The same conditions as `resolve` and the client it builds."""
+        config = self.catalogue.by_id.get(config_id)
+        if config is None:
+            return ["not_in_file"]
+        if role not in config.roles:
+            return ["wrong_role"]
+        factories = self._factories(config)
+        adapter = factories.structuring if role == "structuring" else factories.retrieval
+        checks = (
+            ("disabled", not config.enabled),
+            ("not_verified", config.verified_at is None),
+            ("key_not_set", not self.key_present(config.key_setting)),
+            ("no_adapter", adapter is None),
+        )
+        return [reason for reason, applies in checks if applies]
 
     def resolve(self, role: Role, config_id: str | None = None) -> ProviderConfigSpec:
         """The approved configuration for `role`, or ProviderConfigurationRefused."""
@@ -142,21 +198,23 @@ class Providers:
             raise self._refused(config, "retrieval")
         return RetrievalClient(config, factory(config, self._key(config)), self._meter, self.budget)
 
-    def missing_settings(self) -> list[str]:
-        """Names (never values) of the key settings the selected configurations need and lack."""
+    def missing_settings(self, selections: Mapping[Role, str] | None = None) -> list[str]:
+        """Names (never values) of the key settings the selected configurations need and lack;
+        of `selections` when given (`defaults()` while the database is down)."""
         missing = set()
-        for role in ROLES:
-            config = self.catalogue.by_id.get(self.selected(role))
-            if config is not None and not self._environ.get(config.key_setting, "").strip():
+        for config_id in (selections or self.selections()).values():
+            config = self.catalogue.by_id.get(config_id)
+            if config is not None and not self.key_present(config.key_setting):
                 missing.add(config.key_setting)
         return sorted(missing)
 
     def problems(self) -> list[ProviderError]:
         """Every reason why a run could not start with the selected configurations."""
         problems: list[ProviderError] = []
+        selections = self.selections()
         for role in ROLES:
             try:
-                config = self.resolve(role)
+                config = self.resolve(role, selections[role])
                 self._key(config)
             except ProviderError as error:
                 if all(str(error) != str(seen) for seen in problems):
