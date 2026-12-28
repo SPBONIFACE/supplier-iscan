@@ -185,6 +185,11 @@
   }
 }
 
+/* The column names of stacked rows are words, also before an identifier. */
+.console-wide td::before {
+  font-family: var(--isc-font-family-sans);
+}
+
 /* Provider settings (mock-ups 54-provider-settings*). */
 .console-choice {
   border: 0;

@@ -3,7 +3,7 @@
 One record per exact API, model ID, endpoint, training setting, retention, region and transfer
 mechanism. A record can be used only when it is `enabled` and has `verified_at` set; a record with
 an unverified point stays disabled. The file also says which configuration each role uses by
-default (#49 later lets the administrator choose among the approved ones).
+default; the administrator may choose another among them (#48, `app.providers.choice`).
 
 The file named by PROVIDER_CONFIG_FILE is used; without that setting, the example shipped with the
 application (`provider_configs.example.json`, every record disabled and unverified) is used. A

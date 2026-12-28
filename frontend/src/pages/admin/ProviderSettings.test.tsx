@@ -19,8 +19,12 @@ const mocks = vi.hoisted(() => ({
   listAdminOrganisations: vi.fn(),
   listRuns: vi.fn(),
   getOrganisation: vi.fn(),
+  setUnauthorizedHandler: vi.fn(),
 }));
-vi.mock("../../lib/api", () => ({ api: mocks, setUnauthorizedHandler: vi.fn() }));
+vi.mock("../../lib/api", () => ({
+  api: mocks,
+  setUnauthorizedHandler: mocks.setUnauthorizedHandler,
+}));
 
 const PATH = "/admin/provider-settings";
 const LONG = `long-${"x".repeat(90)}`;
@@ -279,6 +283,22 @@ describe("provider settings", () => {
     await radio("flash");
     await userEvent.click(save());
     expect((await screen.findByRole("alert")).textContent).toContain("could not be saved");
+  });
+
+  it("goes to sign in, and back, when the session ends on save", async () => {
+    mocks.putProviderSettings.mockImplementation(async () => {
+      // What lib/api.ts does on a 401.
+      mocks.setUnauthorizedHandler.mock.calls.findLast(([handler]) => handler)?.[0]();
+      return fail("unauthorized", 401);
+    });
+    renderApp(PATH);
+    await radio("flash");
+    await userEvent.click(save());
+    await waitFor(() =>
+      expect(screen.getByTestId("where").textContent).toBe(
+        `/login?next=${encodeURIComponent(PATH)}`,
+      ),
+    );
   });
 
   it.each([
