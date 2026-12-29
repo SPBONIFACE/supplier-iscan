@@ -339,7 +339,7 @@ describe("provider settings", () => {
       ok(settings({ structuring: chosen("flash-off", "flash", { unusable: ["disabled"] }) })),
     );
     const { container } = renderApp(PATH);
-    expect(await screen.findByRole("heading", { name: "Réglages des fournisseurs" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Réglages des fournisseurs d’IA" })).toBeTruthy();
     expect(await screen.findByText("Choix actuel : configuration par défaut")).toBeTruthy();
     expect(screen.getByText(/enregistré par root@example.org le 03\/10\/2026/)).toBeTruthy();
     expect(screen.getAllByText("Inutilisable").length).toBeGreaterThan(0);
