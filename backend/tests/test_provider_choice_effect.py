@@ -8,19 +8,19 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, update
+from sqlalchemy import Engine, event, select, update
 from sqlalchemy.orm import Session
 
-from app.assessment.drafting import run_draft_job
+from app import queue
+from app.assessment.drafting import ASSESSMENT_JOB, run_draft_job
 from app.assessment.stage import structuring_client
 from app.collection.settings import CollectionSettings
 from app.collection.stage import make_collection_stage
 from app.config import Settings
 from app.crawl import build_client
 from app.db import Database, utc_now
-from app.models import ProfileRun, SupplierIdentity
+from app.models import Job, ProfileRun, ProviderSetting, SupplierIdentity
 from app.providers import Providers, RetrievalRequest, StructuringRequest
-from app.providers.catalogue import ProviderCatalogue
 from app.providers.fake import FakeRetrievalAdapter, FakeStructuringAdapter
 from app.runs.executor import RunEnvironment, execute_run
 from app.runs.stages import DependencyUnavailable, LeaseLost, Stage, StageContext, no_op
@@ -208,41 +208,165 @@ def record_run(engine: Engine, run_id: uuid.UUID, **values: Any) -> None:
         db.commit()
 
 
-def test_drafting_on_a_finished_run_calls_the_recorded_configuration(engine: Engine) -> None:
-    _organisation_id, run_id, facts = setup(engine)
+def drafted_run(app: "App", status: str = "completed") -> tuple[uuid.UUID, dict[str, Any]]:
+    """A drafted run that recorded `claude` for structuring, with a criterion for the fit part."""
+    engine = app.engine
+    organisation_id, run_id, facts = setup(engine)
+    member = create_user(engine, organisation_id=organisation_id)
+    body = {"criteria": ["Certified quality system"], "version": 0}
+    response = send_with_session(
+        app.client, "PUT", f"/runs/{run_id}/criteria", create_session(engine, member.id), json=body
+    )
+    assert response.status_code == 200, response.text
     record_run(
         engine,
         run_id,
-        status="completed",
+        status=status,
         assessment_drafted_at=utc_now(),
+        retrieval_config_id="searcher",
         structuring_config_id="claude",
+        retrieval_config_chosen=False,
     )
-    reply = answer(priority(facts["production_sites"]))
-    adapter = FakeStructuringAdapter([reply, reply])
+    return run_id, facts
 
-    def draft(cat: ProviderCatalogue) -> None:
-        providers = build_providers(engine, cat, structuring=adapter)
-        run_draft_job(
-            Database(None, engine),
-            providers,
-            DEFINITION,
-            PROMPTS,
-            run_id,
-            "recommendations",
-            lambda: None,
+
+def reply(part: str, facts: dict[str, Any]) -> str:
+    fact = str(facts["quality_management"])
+    if part == "recommendations":
+        return answer(priority(facts["quality_management"]))
+    return answer({"kind": "fit", "text": "Certified, as required.", "cited_fact_ids": [fact]})
+
+
+def draft(engine: Engine, run_id: uuid.UUID, part: str, providers: Providers) -> None:
+    database = Database(None, engine)
+    run_draft_job(database, providers, DEFINITION, PROMPTS, run_id, part, lambda: None)
+
+
+def recorded(engine: Engine, run_id: uuid.UUID) -> tuple[Any, ...]:
+    run = get_run(engine, run_id)
+    return (run.retrieval_config_id, run.structuring_config_id, run.retrieval_config_chosen)
+
+
+def provenance(engine: Engine, run_id: uuid.UUID) -> set[tuple[str, str]]:
+    return {(item.provider, item.model_id) for item in items_of(engine, run_id)}
+
+
+def choose_structuring(engine: Engine, config_id: str) -> None:
+    """A saved choice, written as a save would (the API refuses an unusable one)."""
+    with Session(engine) as db:
+        db.add(
+            ProviderSetting(
+                role="structuring",
+                provider_config_id=config_id,
+                previous_config_id=None,
+                updated_by=create_user(engine, role="admin").id,
+            )
         )
+        db.commit()
 
-    draft(settings_catalogue())  # the default is "structurer"
-    assert calls_of(engine) == [("structuring", "claude")]
+
+GONE: dict[str, dict[str, Any]] = {
+    "disabled": {"claude": config("claude", "anthropic", "messages", enabled=False)},
+    "removed": {"claude": config("other", "anthropic", "messages")},
+}
+
+
+@pytest.mark.parametrize("part", ["fit", "recommendations"])
+@pytest.mark.parametrize("gone", GONE)
+@pytest.mark.parametrize(
+    ("saved", "used", "stored"),
+    [
+        # another provider than the default, so that the stored provenance tells them apart
+        ("mistral-chat", "mistral-chat", ("mistral", "model-1")),
+        (None, "structurer", ("google", "model-1")),
+    ],
+    ids=["saved choice", "default"],
+)
+def test_drafting_on_a_finished_run_uses_the_choice_in_effect(
+    app: App,
+    engine: Engine,
+    part: str,
+    gone: str,
+    saved: str | None,
+    used: str,
+    stored: tuple[str, str],
+) -> None:
+    run_id, facts = drafted_run(app)
+    cat = settings_catalogue(configs(**GONE[gone]))
+    adapter = FakeStructuringAdapter([reply(part, facts)])
+    providers = build_providers(engine, cat, structuring=adapter)
+    if saved:
+        choose_structuring(engine, saved)  # after the reader was built: read when the job starts
+    before = recorded(engine, run_id)
+
+    draft(engine, run_id, part, providers)
+
+    assert calls_of(engine) == [("structuring", used)]
+    assert provenance(engine, run_id) == {stored}
+    assert recorded(engine, run_id) == before
+
+
+@pytest.mark.parametrize("part", ["fit", "recommendations"])
+@pytest.mark.parametrize("choice", ["off", "unverified", "keyless", "no-adapter", "not-listed"])
+def test_an_unusable_choice_drafts_nothing_on_a_finished_run(
+    app: App, engine: Engine, part: str, choice: str
+) -> None:
+    run_id, facts = drafted_run(app)
+    adapter = FakeStructuringAdapter([reply(part, facts)] * 2)
+    environ = {k: v for k, v in ENVIRON.items() if k != "OPENAI_API_KEY"}
+    providers = build_providers(engine, environ=environ, structuring=adapter)
+    draft(engine, run_id, part, providers)
     kept = [(item.id, item.text) for item in items_of(engine, run_id)]
     assert kept
+    choose_structuring(engine, choice)
+    before = recorded(engine, run_id)
 
-    disabled = config("claude", "anthropic", "messages", enabled=False)
     with pytest.raises(DependencyUnavailable):
-        draft(settings_catalogue(configs(claude=disabled)))
+        draft(engine, run_id, part, providers)
 
-    assert len(adapter.calls) == 1  # no call, and the earlier drafts stay
+    assert len(adapter.calls) == 1 and len(calls_of(engine)) == 1  # neither claude nor the default
     assert [(item.id, item.text) for item in items_of(engine, run_id)] == kept
+    assert recorded(engine, run_id) == before
+
+
+@pytest.mark.parametrize("part", ["fit", "recommendations"])
+def test_a_queued_draft_uses_the_choice_in_effect_when_the_worker_runs_it(
+    engine: Engine, app: App, part: str
+) -> None:
+    run_id, facts = drafted_run(app)
+    with Session(engine) as db:
+        queue.enqueue(db, ASSESSMENT_JOB, {"run_id": str(run_id), "part": part})
+        db.commit()
+    app.choose(None, "claude")
+    app.choose(None, "mistral-chat")  # saved after the job was queued
+    cat = settings_catalogue(configs(**GONE["disabled"]))
+    worker = build_providers(engine, cat, structuring=FakeStructuringAdapter([reply(part, facts)]))
+
+    def drafter(database: Database, providers: Any, run: uuid.UUID, name: str, beat: Any) -> None:
+        run_draft_job(database, providers, DEFINITION, PROMPTS, run, name, beat)
+
+    assert work_once(
+        Database(None, engine), app.settings, "worker", providers=worker, drafter=drafter
+    )
+
+    assert calls_of(engine) == [("structuring", "mistral-chat")]
+    assert items_of(engine, run_id)
+    with Session(engine) as db:
+        assert db.scalars(select(Job.state).where(Job.kind == ASSESSMENT_JOB)).all() == ["done"]
+    assert recorded(engine, run_id) == ("searcher", "claude", False)
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "paused"])
+def test_drafting_on_an_unfinished_run_keeps_the_recorded_configuration(
+    app: App, engine: Engine, status: str
+) -> None:
+    run_id, facts = drafted_run(app, status)
+    choose_structuring(engine, "mistral-chat")
+    adapter = FakeStructuringAdapter([reply("recommendations", facts)])
+
+    draft(engine, run_id, "recommendations", build_providers(engine, structuring=adapter))
+
+    assert calls_of(engine) == [("structuring", "claude")]
 
 
 @pytest.mark.parametrize(

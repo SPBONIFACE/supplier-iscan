@@ -2,7 +2,8 @@
 
 The choice is read from the database each time it is needed, never cached, so that the API and the
 workers follow a save without a restart. A run records the configurations in effect when it is
-started and keeps them (`record_on_run`, `providers_for_run`).
+started and keeps them until it is finished (`record_on_run`, `providers_for_run`); a draft
+requested on a finished run uses the choice then in effect (`app.assessment.drafting`).
 """
 
 from collections.abc import Mapping
@@ -56,7 +57,7 @@ def record_on_run(db: Session, run: ProfileRun, catalogue: ProviderCatalogue) ->
 
 
 def providers_for_run(providers: Providers, run: ProfileRun) -> Providers:
-    """The view of `providers` that the run, and any later drafting of it, calls."""
+    """The view of `providers` that a run that is not finished calls."""
     return providers.pinned(
         {"retrieval": run.retrieval_config_id, "structuring": run.structuring_config_id},
         retrieval_chosen=bool(run.retrieval_config_chosen),
