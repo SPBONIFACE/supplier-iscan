@@ -13,6 +13,13 @@ export type UsageEvent = components["schemas"]["UsageEvent"];
 export type UsageEventPage = components["schemas"]["UsageEventPage"];
 export type RunError = components["schemas"]["RunError"];
 export type RunErrorPage = components["schemas"]["RunErrorPage"];
+export type ProviderConfig = components["schemas"]["ProviderConfig"];
+export type ProviderConfigList = components["schemas"]["ProviderConfigList"];
+export type ProviderRole = components["schemas"]["ProviderRole"];
+export type ProviderRoleSetting = components["schemas"]["ProviderRoleSetting"];
+export type ProviderSettings = components["schemas"]["ProviderSettings"];
+export type ProviderSettingsUpdate = components["schemas"]["ProviderSettingsUpdate"];
+export type ProviderUnusableReason = components["schemas"]["ProviderUnusableReason"];
 export type CreatedInvitation = components["schemas"]["CreatedInvitation"];
 export type InvitationSummary = components["schemas"]["InvitationSummary"];
 export type InvitationRefusalReason = components["schemas"]["InvitationRefusal"]["reason"];
@@ -448,6 +455,13 @@ export const api = {
 
   listRunErrors: (query: { organisation_id?: string; cursor?: string }) =>
     call(() => client.GET("/admin/errors", { params: { query } })),
+
+  listProviderConfigs: () => call(() => client.GET("/admin/provider-configs")),
+
+  getProviderSettings: () => call(() => client.GET("/admin/provider-settings")),
+
+  putProviderSettings: (body: ProviderSettingsUpdate) =>
+    call(() => client.PUT("/admin/provider-settings", { body })),
 
   createOrganisation: (body: OrganisationCreate) =>
     call(() => client.POST("/admin/organisations", { body })),

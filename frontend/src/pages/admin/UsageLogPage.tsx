@@ -1,5 +1,5 @@
-// The usage log (#48; mock-ups 54-usage-log, 54-usage-log-empty): runs, logins and failed logins,
-// with no supplier content. Organisation, kind, dates and page are in the URL; the email typed in
+// The usage log (#48; mock-ups 54-usage-log, 54-usage-log-empty): runs, logins, failed logins and
+// changes of the provider settings, with no supplier content. Organisation, kind, dates and page are in the URL; the email typed in
 // the filter is kept in memory only, and sent in the body of the search.
 import {
   type FormEvent,
@@ -18,7 +18,7 @@ import { formatDateTime, formatEuro, formatNumber } from "../../lib/format";
 import { useTitle } from "../../lib/useTitle";
 import { ListStatus, LoadFailure, Skeleton, useListing, useLoad } from "./shared";
 
-const KINDS = ["run", "login", "login_failed"] as const;
+const KINDS = ["run", "login", "login_failed", "provider_settings_changed"] as const;
 const COLUMNS = ["time", "organisation", "user", "kind", "detail"] as const;
 const FIELDS = ["organisation_id", "email", "kind", "from", "to"] as const;
 type Field = (typeof FIELDS)[number];
@@ -318,6 +318,14 @@ function EventTable({ events }: { events: UsageEvent[] }) {
   const label = (column: (typeof COLUMNS)[number]) => t(`adminConsole.usageLog.columns.${column}`);
   const detail = (event: UsageEvent) => {
     if (event.failure) return t(`adminConsole.usageLog.failure.${event.failure}`);
+    if (event.role) {
+      const byDefault = t("adminConsole.usageLog.configurationDefault");
+      return t("adminConsole.usageLog.change", {
+        role: t(`adminConsole.providers.roles.${event.role}`),
+        previous: event.previous_config_id ?? byDefault,
+        next: event.new_config_id ?? byDefault,
+      });
+    }
     if (!event.run_id) return "";
     return [
       event.run_id,

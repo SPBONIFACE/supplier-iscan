@@ -21,7 +21,8 @@
     "signedInAs": "Signed in as {{email}}",
     "organisations": "Organisations",
     "usageLog": "Usage log",
-    "errors": "Errors"
+    "errors": "Errors",
+    "providerSettings": "Provider settings"
   },
   "login": {
     "title": "Sign in",
@@ -1114,7 +1115,7 @@
     "errorsOf_other": "errors for {{name}}",
     "usageLog": {
       "title": "Usage log",
-      "intro": "Every run, login and failed login, with user, organisation and time.",
+      "intro": "Every run, login, failed login and change of the provider settings, with user, organisation and time.",
       "filterLabel": "Filter the usage log",
       "filters": {
         "organisation_id": "Organisation",
@@ -1129,7 +1130,8 @@
       "kinds": {
         "run": "Run",
         "login": "Login",
-        "login_failed": "Failed login"
+        "login_failed": "Failed login",
+        "provider_settings_changed": "Provider setting changed"
       },
       "apply": "Apply",
       "clear": "Clear filters",
@@ -1157,7 +1159,9 @@
         "kind": "Error: choose a kind from the list.",
         "from": "Error: enter a valid date.",
         "to": "Error: enter a date that is not before “From”."
-      }
+      },
+      "change": "{{role}}: {{previous}} → {{next}}",
+      "configurationDefault": "configuration default"
     },
     "errorsList": {
       "title": "Errors",
@@ -1177,7 +1181,7 @@
       "all": "All organisations",
       "unapproved_one": "{{count}} run paused: provider configuration not approved.",
       "unapproved_other": "{{count}} runs paused: provider configuration not approved.",
-      "unapprovedHelp": "Once an approved configuration is selected, the member can resume the run.",
+      "unapprovedHelp": "The run can be resumed once its configuration is enabled and verified again. Otherwise the member stops it and starts a new one.",
       "shown_one": "{{shown}} of {{total}} error",
       "shown_other": "{{shown}} of {{total}} errors",
       "empty": "No run failed in the last 7 days, and none is paused.",
@@ -1202,6 +1206,64 @@
         "interrupted": "The run was interrupted repeatedly.",
         "unexpected": "Unexpected failure."
       }
+    },
+    "providers": {
+      "title": "Provider settings",
+      "intro": "One provider configuration per role, among the approved configurations. A run never falls back to another configuration.",
+      "roles": {
+        "retrieval": "Retrieval",
+        "structuring": "Structuring"
+      },
+      "legend": "{{role}} configuration",
+      "columns": {
+        "configuration": "Configuration",
+        "provider": "Provider, API",
+        "model": "Model ID",
+        "endpoint": "Endpoint",
+        "training": "Training",
+        "retention": "Retention",
+        "region": "Region, transfer",
+        "verified": "Verified",
+        "state": "State"
+      },
+      "current": "Current: {{id}}, chosen by {{email}} on {{date}}",
+      "currentDefault": "Current: configuration default",
+      "noChoice": "No choice saved for {{role}}.",
+      "defaultApplies": "The configuration default applies: {{id}}.",
+      "isDefault": "Configuration default",
+      "cannotBeUsed": "Cannot be used",
+      "noRow": "The saved choice {{id}} is not in the table below. No other configuration is used in its place.",
+      "badge": {
+        "enabled": "Enabled",
+        "not_in_file": "Removed",
+        "wrong_role": "Other role",
+        "disabled": "Disabled",
+        "not_verified": "Not verified",
+        "key_not_set": "Key not set",
+        "no_adapter": "No adapter"
+      },
+      "reason": {
+        "not_in_file": "Not in the approved list",
+        "wrong_role": "Does not support this role",
+        "disabled": "Disabled in configuration",
+        "not_verified": "Not verified",
+        "key_not_set": "Key setting {{setting}} not set",
+        "no_adapter": "No adapter for this API"
+      },
+      "keys": "Key settings",
+      "keysHelp": "Whether each key setting is present for the service. Values are never shown, stored in the database or logged. Present does not show that a key works.",
+      "present": "Present",
+      "notSet": "Not set",
+      "save": "Save choices",
+      "saving": "Saving…",
+      "applies": "Applies to runs started after saving.",
+      "reset": "Reset {{role}} to configuration default",
+      "saved": "Saved. The choices apply to runs started from now on.",
+      "resetDone": "Saved. {{role}} now uses the configuration default.",
+      "nothingSaved": "Error: nothing was saved.",
+      "refused": "{{role}}: {{id}} cannot be selected. {{reasons}}.",
+      "notInList": "{{role}}: this configuration is not in the approved list.",
+      "saveFailed": "Error: the choices could not be saved. Try again; if the problem continues, check that the service is running."
     }
   }
 }

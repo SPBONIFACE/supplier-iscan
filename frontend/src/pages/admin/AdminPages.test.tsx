@@ -123,7 +123,7 @@ const noStorage = () => {
 };
 
 describe("shell and access", () => {
-  it("shows the administration area with its four entries", async () => {
+  it("shows the administration area with its five entries", async () => {
     renderApp("/admin");
     await heading("Organisations");
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -131,7 +131,7 @@ describe("shell and access", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Organisations", "Usage log", "Errors", "Profiles"]);
+    ).toEqual(["Organisations", "Usage log", "Errors", "Provider settings", "Profiles"]);
     expect(
       within(nav).getByRole("link", { name: "Organisations" }).getAttribute("aria-current"),
     ).toBe("page");

@@ -139,6 +139,9 @@ def test_the_log_holds_runs_logins_and_failed_logins_newest_first(
         "run_counted": False,
         "run_cost_eur": "0",
         "failure": None,
+        "role": None,
+        "previous_config_id": None,
+        "new_config_id": None,
     }
     assert (rows[1]["run_id"], rows[1]["user_email"]) == (str(run), None)
     assert float(rows[1]["run_cost_eur"]) == 0.92  # two calls

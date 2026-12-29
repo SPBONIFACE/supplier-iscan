@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Supplier iScan API
-  version: 0.25.0
+  version: 0.26.0
   description: >-
     API contract of Supplier iScan. This file is the source of truth: it changes before the code.
 
@@ -2184,8 +2184,9 @@ paths:
       tags: [admin]
       summary: Search the usage log
       description: >-
-        Administrator only. Runs (one row each, at its start), logins and failed logins, newest
-        first, with no supplier content. A search is a POST so that an email typed in the filter
+        Administrator only. Runs (one row each, at its start), logins, failed logins and changes of
+        the provider settings, newest first, with no supplier content. A change of a provider
+        setting has no organisation: an organisation filter excludes it. A search is a POST so that an email typed in the filter
         never appears in a URL or a request log. Pages are keyset pages on (time, id) with a fixed
         server page size: rows added after the first page never repeat or skip a row on later
         pages. Changes nothing.
@@ -2255,6 +2256,113 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunErrorPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/provider-configs:
+    get:
+      operationId: listProviderConfigs
+      tags: [admin]
+      summary: List the approved provider configurations
+      description: >-
+        Administrator only. Every configuration of the configuration file, with the roles its API
+        can serve and, per role, why it cannot be chosen (an empty list: it can). The five key
+        settings are listed by name, and whether each is set and not blank in the API process.
+        That does not show that a key works, nor what the worker has. No key value or fragment is
+        ever returned.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: List the approved provider configurations.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConfigList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/provider-settings:
+    get:
+      operationId: getProviderSettings
+      tags: [admin]
+      summary: The configuration choice per role
+      description: >-
+        Administrator only. Per role: the saved choice (null: the configuration default applies),
+        who saved it and when, and why the configuration in effect cannot be used, if so. Read from
+        the database at each request.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The configuration choice per role.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    put:
+      operationId: putProviderSettings
+      tags: [admin]
+      summary: Save the configuration choice per role
+      description: >-
+        Administrator only. `null` removes the saved choice, so that the configuration default
+        applies; it always succeeds. A value equal to the saved one is not checked again and
+        writes nothing. A changed value that cannot be used (not in the approved list, wrong role,
+        disabled, not verified, no adapter, key setting not set) is refused with 422 on that role's
+        field, and nothing is saved for either role. An id that is not in the list is never
+        repeated. Each changed role writes one change record, shown in the usage log, in the same
+        transaction. Simultaneous saves both succeed and the last one wins. The choice applies to
+        runs started after it: a run keeps the configuration recorded when it started.
+        A fit or recommendation draft requested on a finished run uses the choice in effect when the
+        job starts.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderSettingsUpdate"
+      responses:
+        "200":
+          description: Save the configuration choice per role.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderSettings"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -5433,7 +5541,7 @@ components:
           maxLength: 320
         kind:
           type: [string, "null"]
-          enum: [run, login, login_failed, null]
+          enum: [run, login, login_failed, provider_settings_changed, null]
         from:
           description: First UTC day included.
           type: [string, "null"]
@@ -5451,7 +5559,7 @@ components:
       additionalProperties: false
       required:
         [id, time, kind, organisation_id, organisation_name, user_email, run_id, run_status,
-         run_counted, run_cost_eur, failure]
+         run_counted, run_cost_eur, failure, role, previous_config_id, new_config_id]
       properties:
         id:
           type: string
@@ -5461,7 +5569,7 @@ components:
           format: date-time
         kind:
           type: string
-          enum: [run, login, login_failed]
+          enum: [run, login, login_failed, provider_settings_changed]
         organisation_id:
           type: [string, "null"]
           format: uuid
@@ -5491,6 +5599,19 @@ components:
             (never stored) belongs to no account.
           type: [string, "null"]
           enum: [wrong_password, unknown_account, null]
+        role:
+          description: >-
+            Kind `provider_settings_changed` only, as the two fields below; null otherwise. The
+            user is the administrator who saved.
+          oneOf:
+            - $ref: "#/components/schemas/ProviderRole"
+            - type: "null"
+        previous_config_id:
+          description: Null for the configuration default (or for another kind).
+          type: [string, "null"]
+        new_config_id:
+          description: Null for the configuration default (or for another kind).
+          type: [string, "null"]
     UsageEventPage:
       type: object
       additionalProperties: false
@@ -5579,6 +5700,134 @@ components:
           description: Matching runs paused now because their configuration is not approved.
           type: integer
           minimum: 0
+    ProviderRole:
+      type: string
+      enum: [retrieval, structuring]
+    ProviderUnusableReason:
+      description: >-
+        Why a configuration cannot be used for a role. `not_in_file` and `wrong_role` can only be
+        said of a choice saved earlier.
+      type: string
+      enum: [not_in_file, wrong_role, disabled, not_verified, key_not_set, no_adapter]
+    ProviderConfigRole:
+      type: object
+      additionalProperties: false
+      required: [role, unusable]
+      properties:
+        role:
+          $ref: "#/components/schemas/ProviderRole"
+        unusable:
+          description: Empty when the configuration can be chosen for this role.
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderUnusableReason"
+    ProviderConfig:
+      type: object
+      additionalProperties: false
+      required:
+        [id, provider, api, model_id, endpoint, training_setting, retention, region,
+         transfer_mechanism, verified_at, enabled, key_setting, roles]
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+          enum: [anthropic, google, openai, mistral, perplexity]
+        api:
+          type: string
+        model_id:
+          type: string
+        endpoint:
+          type: string
+        training_setting:
+          type: string
+        retention:
+          type: string
+        region:
+          type: string
+        transfer_mechanism:
+          type: string
+        verified_at:
+          description: Null when not verified.
+          type: [string, "null"]
+          format: date-time
+        enabled:
+          type: boolean
+        key_setting:
+          description: The name of the key setting, never its value.
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderConfigRole"
+    ProviderKeySetting:
+      type: object
+      additionalProperties: false
+      required: [name, present]
+      properties:
+        name:
+          type: string
+        present:
+          description: Set and not blank in the API process.
+          type: boolean
+    ProviderConfigList:
+      type: object
+      additionalProperties: false
+      required: [configs, key_settings]
+      properties:
+        configs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderConfig"
+        key_settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderKeySetting"
+    ProviderRoleSetting:
+      type: object
+      additionalProperties: false
+      required:
+        [config_id, default_config_id, effective_config_id, updated_by_email, updated_at, unusable]
+      properties:
+        config_id:
+          description: The saved choice; null when the configuration default applies.
+          type: [string, "null"]
+        default_config_id:
+          type: string
+        effective_config_id:
+          description: The saved choice, else the configuration default.
+          type: string
+        updated_by_email:
+          description: Who saved the choice; null without a saved choice.
+          type: [string, "null"]
+        updated_at:
+          description: When the choice was saved; null without a saved choice.
+          type: [string, "null"]
+          format: date-time
+        unusable:
+          description: Why the configuration in effect cannot be used; empty when it can.
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderUnusableReason"
+    ProviderSettings:
+      type: object
+      additionalProperties: false
+      required: [retrieval, structuring]
+      properties:
+        retrieval:
+          $ref: "#/components/schemas/ProviderRoleSetting"
+        structuring:
+          $ref: "#/components/schemas/ProviderRoleSetting"
+    ProviderSettingsUpdate:
+      description: Both roles are required; null means the configuration default.
+      type: object
+      additionalProperties: false
+      required: [retrieval, structuring]
+      properties:
+        retrieval:
+          type: [string, "null"]
+        structuring:
+          type: [string, "null"]
     InvitationRefusal:
       type: object
       additionalProperties: false

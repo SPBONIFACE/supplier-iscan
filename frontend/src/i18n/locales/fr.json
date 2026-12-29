@@ -21,7 +21,8 @@
     "signedInAs": "Connecté en tant que {{email}}",
     "organisations": "Organisations",
     "usageLog": "Journal d’utilisation",
-    "errors": "Erreurs"
+    "errors": "Erreurs",
+    "providerSettings": "Réglages des fournisseurs d’IA"
   },
   "login": {
     "title": "Connexion",
@@ -1114,7 +1115,7 @@
     "errorsOf_other": "erreurs pour {{name}}",
     "usageLog": {
       "title": "Journal d’utilisation",
-      "intro": "Chaque analyse, connexion et connexion échouée, avec l’utilisateur, l’organisation et l’heure.",
+      "intro": "Chaque analyse, connexion, connexion échouée et modification des réglages des fournisseurs d’IA, avec l’utilisateur, l’organisation et l’heure.",
       "filterLabel": "Filtrer le journal d’utilisation",
       "filters": {
         "organisation_id": "Organisation",
@@ -1129,7 +1130,8 @@
       "kinds": {
         "run": "Analyse",
         "login": "Connexion",
-        "login_failed": "Connexion échouée"
+        "login_failed": "Connexion échouée",
+        "provider_settings_changed": "Réglage de fournisseur modifié"
       },
       "apply": "Appliquer",
       "clear": "Effacer les filtres",
@@ -1157,7 +1159,9 @@
         "kind": "Erreur : choisissez un type dans la liste.",
         "from": "Erreur : saisissez une date valide.",
         "to": "Erreur : saisissez une date qui ne précède pas « Du »."
-      }
+      },
+      "change": "{{role}} : {{previous}} → {{next}}",
+      "configurationDefault": "configuration par défaut"
     },
     "errorsList": {
       "title": "Erreurs",
@@ -1177,7 +1181,7 @@
       "all": "Toutes les organisations",
       "unapproved_one": "{{count}} analyse en pause : configuration du fournisseur non approuvée.",
       "unapproved_other": "{{count}} analyses en pause : configuration du fournisseur non approuvée.",
-      "unapprovedHelp": "Une fois une configuration approuvée sélectionnée, le membre peut reprendre l’analyse.",
+      "unapprovedHelp": "L’analyse peut être reprise lorsque sa configuration est de nouveau activée et vérifiée. Sinon, le membre l’arrête et en lance une nouvelle.",
       "shown_one": "{{shown}} sur {{total}} erreur",
       "shown_other": "{{shown}} sur {{total}} erreurs",
       "empty": "Aucune analyse n’a échoué au cours des 7 derniers jours, et aucune n’est en pause.",
@@ -1202,6 +1206,64 @@
         "interrupted": "L’analyse a été interrompue à plusieurs reprises.",
         "unexpected": "Échec inattendu."
       }
+    },
+    "providers": {
+      "title": "Réglages des fournisseurs d’IA",
+      "intro": "Une configuration de fournisseur par rôle, parmi les configurations approuvées. Une analyse ne se rabat jamais sur une autre configuration.",
+      "roles": {
+        "retrieval": "Recherche",
+        "structuring": "Structuration"
+      },
+      "legend": "Configuration pour le rôle {{role}}",
+      "columns": {
+        "configuration": "Configuration",
+        "provider": "Fournisseur, API",
+        "model": "Identifiant du modèle",
+        "endpoint": "Point d’accès",
+        "training": "Entraînement",
+        "retention": "Conservation",
+        "region": "Région, transfert",
+        "verified": "Vérifiée le",
+        "state": "État"
+      },
+      "current": "Choix actuel : {{id}}, enregistré par {{email}} le {{date}}",
+      "currentDefault": "Choix actuel : configuration par défaut",
+      "noChoice": "Aucun choix enregistré pour le rôle {{role}}.",
+      "defaultApplies": "La configuration par défaut s’applique : {{id}}.",
+      "isDefault": "Configuration par défaut",
+      "cannotBeUsed": "Inutilisable",
+      "noRow": "Le choix enregistré {{id}} ne figure pas dans le tableau ci-dessous. Aucune autre configuration ne le remplace.",
+      "badge": {
+        "enabled": "Activée",
+        "not_in_file": "Retirée",
+        "wrong_role": "Autre rôle",
+        "disabled": "Désactivée",
+        "not_verified": "Non vérifiée",
+        "key_not_set": "Clé non définie",
+        "no_adapter": "Aucun adaptateur"
+      },
+      "reason": {
+        "not_in_file": "Absente de la liste approuvée",
+        "wrong_role": "Ne prend pas en charge ce rôle",
+        "disabled": "Désactivée dans la configuration",
+        "not_verified": "Non vérifiée",
+        "key_not_set": "Réglage de clé {{setting}} non défini",
+        "no_adapter": "Aucun adaptateur pour cette API"
+      },
+      "keys": "Réglages de clé",
+      "keysHelp": "Indique si chaque réglage de clé est présent pour le service. Les valeurs ne sont jamais affichées, stockées dans la base de données ni journalisées. « Présent » ne prouve pas que la clé fonctionne.",
+      "present": "Présent",
+      "notSet": "Non défini",
+      "save": "Enregistrer les choix",
+      "saving": "Enregistrement…",
+      "applies": "S’applique aux analyses lancées après l’enregistrement.",
+      "reset": "Rétablir la configuration par défaut ({{role}})",
+      "saved": "Enregistré. Les choix s’appliquent aux analyses lancées à partir de maintenant.",
+      "resetDone": "Enregistré. Le rôle {{role}} utilise désormais la configuration par défaut.",
+      "nothingSaved": "Erreur : rien n’a été enregistré.",
+      "refused": "{{role}} : {{id}} ne peut pas être sélectionnée. {{reasons}}.",
+      "notInList": "{{role}} : cette configuration ne figure pas dans la liste approuvée.",
+      "saveFailed": "Erreur : les choix n’ont pas pu être enregistrés. Réessayez ; si le problème persiste, vérifiez que le service fonctionne."
     }
   }
 }

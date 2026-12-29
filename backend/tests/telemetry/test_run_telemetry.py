@@ -72,6 +72,8 @@ def good_adapter() -> FakeStructuringAdapter:
 
 
 def start_run(client: TestClient, engine: Engine) -> uuid.UUID:
+    # API and worker load one configuration file: the run records the ids at its start (#48).
+    client.app.state.providers = providers_with(good_adapter())  # type: ignore[attr-defined]
     user = create_user(engine)
     token = create_session(engine, user.id)
     identity = create_identity(

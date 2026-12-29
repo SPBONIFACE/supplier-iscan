@@ -72,6 +72,7 @@ KEPT_TABLES: dict[str, str] = {
     "suppression_entries": "operator list, global",
     "demo_profiles": "stripped copies, no link to any organisation",
     "provider_configs": "configuration",
+    "provider_settings": "the administrator's choice per role and its change record; ids only",
     "data_deletion_requests": "the record of the deletion; no supplier content",
 }
 

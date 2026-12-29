@@ -22,6 +22,7 @@ from app.models import ProfileRun
 from app.models.runs import FINISHED_STATUSES, RUN_STAGES
 from app.profile_definition import ProfileDefinition
 from app.providers import Providers
+from app.providers.choice import providers_for_run
 from app.runs.error_codes import RunFault, clear_fault, fault_of, record_fault
 from app.runs.stages import (
     LeaseLost,
@@ -221,6 +222,8 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
             run.started_at = run.started_at or utc_now()
         clear_fault(run)  # resumed by a version that did not clear it
         organisation_id, first_stage = run.organisation_id, run.stage
+        # The configurations recorded when the run started, at every stage and every resume (#48).
+        providers = providers_for_run(env.providers, run) if env.providers is not None else None
         db.commit()
 
     def check_stop() -> None:
@@ -233,7 +236,7 @@ def _execute_run(env: RunEnvironment, run_id: uuid.UUID) -> None:
         for stage in RUN_STAGES[RUN_STAGES.index(first_stage) :]:
             check_stop()
             context = StageContext(
-                run_id, organisation_id, stage, env.database, env.providers, check_stop
+                run_id, organisation_id, stage, env.database, providers, check_stop
             )
             with stage_span(stage, run_id):
                 outcome = env.stages[stage](context)

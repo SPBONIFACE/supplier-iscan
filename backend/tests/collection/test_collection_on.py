@@ -176,10 +176,13 @@ def test_a_website_without_sources_but_retrieved_sources_flags_the_identity(
     client: TestClient, engine: Engine, real_wiring: Callable[[MockSite], None]
 ) -> None:
     real_wiring(MockSite({(OTHER, "/iso"): html("<p>Acme Supplies SA is certified.</p>")}))
-    _token, run_id = start_over_api(client, engine, website=f"https://{HOST}")
     adapter = FakeRetrievalAdapter([[RetrievedUrl(url=f"https://{OTHER}/iso", snippet="s")]])
+    providers = providers_with(adapter)
+    # API and worker load one configuration file: the run records the ids at its start (#48).
+    client.app.state.providers = providers  # type: ignore[attr-defined]
+    _token, run_id = start_over_api(client, engine, website=f"https://{HOST}")
 
-    work(engine, run_id, providers_with(adapter))
+    work(engine, run_id, providers)
 
     run = get_run(engine, run_id)
     assert run.status == "completed" and run.identity_to_verify is True  # D-065

@@ -86,6 +86,9 @@ export function Layout() {
                     <li>
                       <NavLink to="/admin/errors">{t("nav.errors")}</NavLink>
                     </li>
+                    <li>
+                      <NavLink to="/admin/provider-settings">{t("nav.providerSettings")}</NavLink>
+                    </li>
                   </>
                 ) : null}
                 {user ? (

@@ -13,6 +13,9 @@ the data through the redaction gate in `ask`, metering through the call context)
   recommendation kind that a member has approved, corrected or deleted is not drafted again. When
   the model returns nothing usable, the earlier drafts stay.
 - A natural-person business, or a run whose assessment is not drafted yet, is not touched.
+- On a finished run the job uses the choice in effect when it starts (the saved one, else the
+  configuration default), not the configuration recorded on the run (#48); on a run that is not
+  finished, the recorded one. The client is resolved once, so one configuration serves the job.
 - Nothing is logged but counts and ids.
 """
 
@@ -38,9 +41,11 @@ from app.buyer.values import criteria_prompt_text
 from app.db import Database, utc_now
 from app.llm_schemas import ASSESSMENT_KINDS, AssessmentStatement
 from app.models import AssessmentItem, ProfileRun
+from app.models.runs import FINISHED_STATUSES
 from app.profile_definition import ProfileDefinition
 from app.prompts import PromptSet
 from app.providers import Providers
+from app.providers.choice import providers_for_run
 from app.redaction import gate_for
 from app.runs.stages import StageContext
 
@@ -113,6 +118,13 @@ def run_draft_job(
             return  # "Enter your criteria to assess fit": no model is called
     elif not any(fact.usable for fact in data.facts):
         return
+    if providers is not None:
+        with database.session() as db:
+            run = db.get(ProfileRun, run_id)
+            if run is None:
+                return
+            if run.status not in FINISHED_STATUSES:
+                providers = providers_for_run(providers, run)  # the run's own (#48)
     context = StageContext(run_id, data.organisation_id, "assessment", database, providers, beat)
     labels = {item.id: item.labels.get(data.language, item.id) for item in definition.fields()}
     tally = Tally()

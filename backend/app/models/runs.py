@@ -109,6 +109,13 @@ class ProfileRun(OrganisationOwned, Base):
     error_provider: Mapped[str | None] = mapped_column(String(40))
     error_config_id: Mapped[str | None] = mapped_column(String(200))
     errored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The provider configurations in effect when the run was started (#48), used until it is
+    # finished; drafting on a finished run uses the choice then in effect. Null (older runs, or a
+    # rolled-back API): the configuration default.
+    retrieval_config_id: Mapped[str | None] = mapped_column(String(100))
+    structuring_config_id: Mapped[str | None] = mapped_column(String(100))
+    # The retrieval one was chosen by an administrator: the run pauses if it cannot be used.
+    retrieval_config_chosen: Mapped[bool | None] = mapped_column(Boolean)
     # Set by the collection stage (#18): the confirmed name is on none of the website's sources.
     identity_to_verify: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Set by the extraction stage (#23): values discarded by the grounding check, and items that
