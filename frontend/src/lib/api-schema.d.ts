@@ -1059,7 +1059,7 @@ export interface paths {
         get: operations["getProviderSettings"];
         /**
          * Save the configuration choice per role
-         * @description Administrator only. `null` removes the saved choice, so that the configuration default applies; it always succeeds. A value equal to the saved one is not checked again and writes nothing. A changed value that cannot be used (not in the approved list, wrong role, disabled, not verified, no adapter, key setting not set) is refused with 422 on that role's field, and nothing is saved for either role. An id that is not in the list is never repeated. Each changed role writes one change record, shown in the usage log, in the same transaction. Simultaneous saves both succeed and the last one wins. The choice applies to runs started after it: a run keeps the configuration recorded when it started.
+         * @description Administrator only. `null` removes the saved choice, so that the configuration default applies; it always succeeds. A value equal to the saved one is not checked again and writes nothing. A changed value that cannot be used (not in the approved list, wrong role, disabled, not verified, no adapter, key setting not set) is refused with 422 on that role's field, and nothing is saved for either role. An id that is not in the list is never repeated. Each changed role writes one change record, shown in the usage log, in the same transaction. Simultaneous saves both succeed and the last one wins. The choice applies to runs started after it: a run keeps the configuration recorded when it started. A fit or recommendation draft requested on a finished run uses the choice in effect when the job starts.
          */
         put: operations["putProviderSettings"];
         post?: never;

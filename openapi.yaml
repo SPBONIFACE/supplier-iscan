@@ -2341,6 +2341,8 @@ paths:
         repeated. Each changed role writes one change record, shown in the usage log, in the same
         transaction. Simultaneous saves both succeed and the last one wins. The choice applies to
         runs started after it: a run keeps the configuration recorded when it started.
+        A fit or recommendation draft requested on a finished run uses the choice in effect when the
+        job starts.
       security:
         - sessionCookie: []
       requestBody:
